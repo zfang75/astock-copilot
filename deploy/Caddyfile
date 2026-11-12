@@ -1,0 +1,27 @@
+# 家投研 AI 的 HTTPS 反向代理。Caddy 会自动申请并续期 Let's Encrypt 证书。
+# 域名与邮箱来自环境变量（见 docker-compose.family.yml 与 .env）。
+
+{
+	email {$FAMILY_ACME_EMAIL}
+}
+
+{$FAMILY_DOMAIN} {
+	encode gzip
+
+	header {
+		# 只走 HTTPS，浏览器记住一年
+		Strict-Transport-Security "max-age=31536000"
+		# 不允许被别的网站嵌入（防点击劫持）
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# 图片只允许来自本站：即使模型输出里被注入外部图片，浏览器也不会去请求（防数据外泄）
+		Content-Security-Policy "img-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+		# 不暴露服务器软件
+		-Server
+	}
+
+	# Streamlit 的 WebSocket（/_stcore/stream）也走这里，Caddy 会自动处理升级
+	reverse_proxy family:8502
+}

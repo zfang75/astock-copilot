@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -32,6 +34,21 @@ logger = logging.getLogger(__name__)
 
 SESSION_USER = "family_user"
 SESSION_NOTICE = "family_login_notice"
+SESSION_LAST_SEEN = "family_last_seen"
+
+
+def _env_number(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+# 闲置超时与最长登录时长：手机落在别处、公共电脑忘了退出时，风险有上限
+IDLE_MINUTES = _env_number("FAMILY_SESSION_IDLE_MINUTES", 120)
+MAX_SESSION_HOURS = _env_number("FAMILY_SESSION_MAX_HOURS", 24)
+_now: Callable[[], float] = time.time  # 测试可替换
 
 
 class LazyLLM:
@@ -126,6 +143,7 @@ def reset_services() -> None:
 
 def login(user: CurrentUser) -> None:
     st.session_state[SESSION_USER] = user
+    st.session_state[SESSION_LAST_SEEN] = _now()
     st.session_state.pop(SESSION_NOTICE, None)
 
 
@@ -142,6 +160,17 @@ def current_user() -> CurrentUser | None:
     user = st.session_state.get(SESSION_USER)
     if not isinstance(user, CurrentUser):
         return None
+
+    now = _now()
+    last_seen = st.session_state.get(SESSION_LAST_SEEN, now)
+    if now - last_seen > IDLE_MINUTES * 60:
+        logout(f"超过 {IDLE_MINUTES:g} 分钟没有操作，已自动退出，请重新登录。")
+        return None
+    if now - user.authenticated_at.timestamp() > MAX_SESSION_HOURS * 3600:
+        logout(f"登录已超过 {MAX_SESSION_HOURS:g} 小时，为了安全请重新登录。")
+        return None
+    st.session_state[SESSION_LAST_SEEN] = now
+
     try:
         fresh = services().auth.refresh(user)
     except SessionExpired as e:

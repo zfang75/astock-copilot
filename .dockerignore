@@ -13,3 +13,13 @@ results
 eval_results
 Dockerfile
 docker-compose.yml
+
+# Family A-Share Copilot：真实用户数据与本地数据库绝不能进镜像
+family_data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+docker-compose.family.yml
+Dockerfile.family
+deploy/backups

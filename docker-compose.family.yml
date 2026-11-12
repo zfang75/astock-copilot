@@ -1,0 +1,64 @@
+# 家投研 AI 部署。原项目的 docker-compose.yml 不动。
+#
+# 本机试运行（只有本机能访问 http://localhost:8502）：
+#   docker compose -f docker-compose.family.yml up -d --build
+#
+# 服务器上启用 HTTPS（需要域名已解析到服务器，并开放 80/443 端口）：
+#   在 .env 里设置 FAMILY_DOMAIN=你的域名 和 FAMILY_ACME_EMAIL=你的邮箱
+#   docker compose -f docker-compose.family.yml --profile https up -d --build
+#
+# 管理命令（网站运行中执行）：
+#   docker compose -f docker-compose.family.yml exec family python -m family_app.auth.cli init-admin
+#   docker compose -f docker-compose.family.yml exec family python -m family_app.ops.backup create
+
+services:
+  family:
+    build:
+      context: .
+      dockerfile: Dockerfile.family
+    image: family-copilot:latest
+    env_file:
+      - .env
+    environment:
+      - FAMILY_DATA_DIR=/data
+      # 前面是 Caddy：真实客户端 IP 从它写入的 X-Forwarded-For 读取（用于登录限流）
+      - FAMILY_TRUST_PROXY=1
+    volumes:
+      - family_data:/data
+    # 内存上限：即使有人并发刷登录（每次密码校验约 64 MiB），也不会拖垮整台服务器
+    mem_limit: 2g
+    # 只绑定本机回环地址：外网必须经过下面的 Caddy（HTTPS），不能直接访问 8502
+    ports:
+      - "127.0.0.1:8502:8502"
+    restart: unless-stopped
+    # 日志不要无限增长
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    depends_on:
+      - family
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # 不能用 ${VAR:?} 强制必填：Compose 会对整个文件做替换，未启用 https 时也会报错。
+      # 未设置时用 localhost（Caddy 自签证书，仅供本机测试）
+      - FAMILY_DOMAIN=${FAMILY_DOMAIN:-localhost}
+      - FAMILY_ACME_EMAIL=${FAMILY_ACME_EMAIL:-admin@localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  family_data:
+  caddy_data:
+  caddy_config:
