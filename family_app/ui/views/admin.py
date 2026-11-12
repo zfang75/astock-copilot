@@ -14,7 +14,7 @@ from family_app.ui.components import bj_time, safe_page
 def render() -> None:
     admin = svc.require_admin()
     auth = svc.services().auth
-    st.title("家庭成员管理")
+    st.title("👪 家庭成员管理")
 
     try:
         users = auth.list_users(admin)

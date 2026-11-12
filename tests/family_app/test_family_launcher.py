@@ -10,13 +10,16 @@ def test_command_carries_safety_flags(monkeypatch):
     cmd = build_command([])
     assert cmd[:5] == [sys.executable, "-m", "streamlit", "run", str(APP)]
     pairs = dict(zip(cmd[5::2], cmd[6::2]))
-    assert pairs == {
+    safety = {
         "--server.port": "8502",
         "--server.address": "127.0.0.1",
         "--client.toolbarMode": "minimal",
         "--client.showErrorDetails": "none",
         "--browser.gatherUsageStats": "false",
     }
+    assert safety.items() <= pairs.items()
+    # 主题只经启动参数设置，不改原项目的 .streamlit/config.toml
+    assert pairs["--theme.base"] == "light" and pairs["--theme.primaryColor"] == "#256abf"
     assert APP.name == "app.py" and APP.exists()
 
 

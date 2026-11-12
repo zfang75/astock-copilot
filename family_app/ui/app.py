@@ -22,6 +22,7 @@ import streamlit as st  # noqa: E402
 from family_app.ui import nav  # noqa: E402
 from family_app.ui import services as svc  # noqa: E402
 from family_app.ui.components import SITE_DISCLAIMER, _is_streamlit_control_flow  # noqa: E402
+from family_app.ui.style import inject_css  # noqa: E402
 from family_app.ui.views import account, admin, history, holdings, home, login, research, risk  # noqa: E402
 
 logger = logging.getLogger("family_app.ui")
@@ -35,6 +36,7 @@ st.set_option("client.toolbarMode", "minimal")
 
 def main() -> None:
     st.set_page_config(page_title="家投研 AI", page_icon="📈", layout="centered")
+    inject_css()
     user = svc.current_user()
 
     if user is None:

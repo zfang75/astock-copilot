@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pandas as pd
 import streamlit as st
 
 from family_app.database import repositories as repo
@@ -12,6 +11,7 @@ from family_app.research.runner import friendly_error
 from family_app.risk import explain
 from family_app.risk.settings import DEFAULTS, LIMITS, InvalidRiskSettings, build_settings
 from family_app.ui import services as svc
+from family_app.ui import style
 from family_app import quotas
 from family_app.ui.components import bj_time, safe_markdown, safe_page
 
@@ -92,11 +92,11 @@ def _ai_explain(user_id: int, summary, report, as_of) -> None:
 @safe_page
 def render() -> None:
     user = svc.require_user()
-    st.title("风险分析")
+    st.title("🛡️ 风险分析")
     result = svc.services().risk.assess_user(user.id)
     summary, report = result.snapshot.summary, result.report
 
-    st.markdown(f"**{explain.summarize(report)}**")
+    style.card("一句话总结", f"<div>{style.esc(explain.summarize(report))}</div>")
 
     if report.is_empty:
         for n in report.data_notes[:-1]:
@@ -109,36 +109,33 @@ def render() -> None:
         for f in report.warnings:
             st.warning(f"**{f.title}**\n\n{f.detail}")
     else:
-        st.success("按你目前的提醒设置，没有触发任何提醒。")
+        st.success("按你目前的提醒设置，没有触发任何提醒。", icon="✅")
 
+    limits = report.settings
     st.markdown("#### 单只股票仓位")
-    st.dataframe(
-        pd.DataFrame(
-            [
-                {"股票": f"{p.name}（{p.code}）", "仓位": fmt_pct(p.weight), "浮动盈亏": fmt_pct(p.unrealized_pnl_pct, signed=True)}
-                for p in sorted((p for p in summary.positions if p.has_price), key=lambda x: x.weight, reverse=True)
-            ]
-        ),
-        hide_index=True,
-        width="stretch",
-    )
-    st.caption(f"单只股票仓位上限：{fmt_pct(report.settings.max_single_weight)}（超过才提醒）")
+    for p in sorted((p for p in summary.positions if p.has_price), key=lambda x: x.weight, reverse=True):
+        style.meter(p.name or p.code, p.weight, limits.max_single_weight, fmt_pct(p.weight), fmt_pct(limits.max_single_weight))
 
     st.markdown("#### 行业分布")
-    rows = [{"行业": e.industry, "仓位": fmt_pct(e.weight), "市值（元）": fmt_money(e.market_value), "股票数": len(e.codes)}
-            for e in report.industries]
+    st.caption("行业分类来自东方财富（一级行业）。")
+    for e in report.industries:
+        style.meter(f"{e.industry}（{len(e.codes)} 只）", e.weight, limits.max_industry_weight,
+                    fmt_pct(e.weight), fmt_pct(limits.max_industry_weight))
     if report.unknown_industry:
         u = report.unknown_industry
-        rows.append({"行业": "行业未知", "仓位": fmt_pct(u.weight), "市值（元）": fmt_money(u.market_value), "股票数": len(u.codes)})
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    st.caption(f"单个行业仓位上限：{fmt_pct(report.settings.max_industry_weight)}（超过才提醒）")
+        st.markdown(f"行业未知（{len(u.codes)} 只）：**{fmt_pct(u.weight)}**，没有计入任何行业。")
 
     st.markdown("#### 压力情景（假设）")
-    st.info(explain.scenario_disclaimer())
+    st.info(explain.scenario_disclaimer(), icon="ℹ️")
     for sc in report.scenarios:
-        with st.container(border=True):
-            st.markdown(f"**{sc.title}**：账面损失约 **{fmt_money(sc.loss)} 元**（组合的 {fmt_pct(sc.loss_pct_of_portfolio)}）")
-            st.caption(explain.describe_scenario(sc))
+        # 假设的损失不是行情涨跌，用正文颜色，不用红绿（免得和「绿跌」的习惯混淆）
+        style.card(
+            sc.title,
+            f'<div style="font-size:1.6rem;font-weight:600">约 −{style.esc(fmt_money(sc.loss))} 元</div>'
+            f'<div class="fa-muted">占组合 {style.esc(fmt_pct(sc.loss_pct_of_portfolio))} · '
+            f'之后市值约 {style.esc(fmt_money(sc.value_after))} 元</div>'
+            f'<div style="margin-top:6px">{style.esc(explain.describe_scenario(sc))}</div>',
+        )
 
     _ai_explain(user.id, summary, report, result.snapshot.as_of)
 

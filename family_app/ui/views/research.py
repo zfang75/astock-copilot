@@ -78,7 +78,7 @@ def _form(user_id: int) -> None:
 @safe_page
 def render() -> None:
     user = svc.require_user()
-    st.title("股票研究")
+    st.title("🔍 股票研究")
     runner = svc.services().research
 
     if runner.active_job(user.id) is not None:

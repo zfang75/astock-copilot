@@ -12,7 +12,8 @@ INIT_ADMIN_COMMAND = "python -m family_app.auth.cli init-admin"
 
 
 def render() -> None:
-    st.title("家投研 AI")
+    # 用 div 而不是 p：Streamlit 对 Markdown 段落的字号规则优先级更高，会盖掉这里的样式
+    st.markdown('<div class="fa-brand">家投研 <span>AI</span></div>', unsafe_allow_html=True)
     st.caption("家庭内部的 A 股研究与组合风险分析助手")
 
     notice = st.session_state.pop(svc.SESSION_NOTICE, None)

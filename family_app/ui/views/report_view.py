@@ -9,6 +9,7 @@ from family_app.database.models import ResearchReport
 from family_app.research.followup import REPORT_SECTIONS, _get, ask_about_report
 from family_app.research.runner import RATING_DISCLAIMER, friendly_error
 from family_app.ui import services as svc
+from family_app.ui import style
 from family_app import quotas
 from family_app.ui.components import SITE_DISCLAIMER, bj_time, rating_text, safe_markdown, status_badge
 
@@ -41,25 +42,33 @@ TABS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
 
 def _header(report: ResearchReport, meta: dict) -> None:
     name = report.stock_name or meta.get("stock_name") or ""
-    st.subheader(f"{name}（{report.code}）" if name else report.code)
-    st.caption(
-        f"分析日期 {report.trade_date.isoformat()} · 生成于 {bj_time(report.completed_at or report.created_at)}（北京时间）"
-        f" · 模型 {report.deep_model} / {report.quick_model}"
-    )
+    title = f"{name}（{report.code}）" if name else report.code
     q = meta.get("quote") or {}
     if q.get("price"):
-        st.markdown(
-            f"**研究开始时的行情**：{q['price']} 元　{status_badge(q.get('status', ''), q.get('status_label', ''))}"
-            f"　行情时间 {q.get('quote_time') or '未知'}　来源 {q.get('source') or '未知'}"
+        quote = (
+            f'<div style="font-size:1.5rem;font-weight:600;margin:4px 0">{style.esc(q["price"])} 元</div>'
+            f'<div>{style.esc(status_badge(q.get("status", ""), q.get("status_label", "")))}'
+            f' <span class="fa-muted">行情时间 {style.esc(q.get("quote_time") or "未知")} · 来源 {style.esc(q.get("source") or "未知")}</span></div>'
+            + (f'<div class="fa-muted">{style.esc(q["note"])}</div>' if q.get("note") else "")
         )
-        if q.get("note"):
-            st.caption(q["note"])
     else:
-        st.markdown("**研究开始时的行情**：暂时没有取到")
+        quote = '<div class="fa-muted">研究开始时的行情：暂时没有取到</div>'
+    style.card(
+        title,
+        f'<div class="fa-muted">分析日期 {style.esc(report.trade_date.isoformat())} · '
+        f'生成于 {style.esc(bj_time(report.completed_at or report.created_at))}（北京时间） · '
+        f'模型 {style.esc(report.deep_model)} / {style.esc(report.quick_model)}</div>'
+        f'<div style="margin-top:8px" class="fa-muted">研究开始时的行情</div>{quote}',
+    )
 
 
 def _rating(report: ResearchReport) -> None:
-    st.info(f"**模型研究意见：{rating_text(report.rating)}**\n\n{RATING_DISCLAIMER}")
+    # 评级标签用中性色：不按看多看空换红绿，免得读起来像买卖信号
+    st.markdown(
+        f'<div class="fa-card">{style.pill("模型研究意见", "")}{style.pill(rating_text(report.rating), "blue")}'
+        f'<div class="fa-muted" style="margin-top:8px">{style.esc(RATING_DISCLAIMER)}</div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def _missing_data(engine: dict) -> None:

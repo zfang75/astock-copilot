@@ -18,37 +18,42 @@ from family_app.portfolio.calculations import (
     fmt_pct,
 )
 from family_app.ui import services as svc
+from family_app.ui import style
 from family_app.ui.components import bj_time, resolve_stock_input, safe_page, status_badge
 
 
 def summary_metrics(summary: PortfolioSummary) -> None:
-    c1, c2, c3 = st.columns(3)
-    c1.metric("总市值（元）", fmt_money(summary.total_market_value))
-    c2.metric("持仓成本（元）", fmt_money(summary.total_cost_basis))
-    c3.metric(
-        "浮动盈亏（元）",
-        fmt_money(summary.total_unrealized_pnl, signed=True),
-        fmt_pct(summary.total_unrealized_pnl_pct, signed=True) if summary.total_unrealized_pnl_pct is not None else None,
-        # A 股习惯红涨绿跌
-        delta_color="inverse",
+    pnl, pct = summary.total_unrealized_pnl, summary.total_unrealized_pnl_pct
+    style.tiles(
+        [
+            style.Tile("总市值（元）", fmt_money(summary.total_market_value)),
+            style.Tile("持仓成本（元）", fmt_money(summary.total_cost_basis)),
+            style.Tile(
+                "浮动盈亏（元）",
+                fmt_money(pnl, signed=True),
+                style.change_html(fmt_pct(pct, signed=True), pct) if pct is not None else "",
+                tone=style.direction(pnl),
+            ),
+        ]
     )
     for w in summary.warnings:
         st.warning(w)
 
 
-def compact_table(summary: PortfolioSummary) -> pd.DataFrame:
-    """手机一屏能看完的四列。"""
-    return pd.DataFrame(
+def compact_table(summary: PortfolioSummary):
+    """手机一屏能看完的四列。涨跌带 ▲▼ 与正负号，颜色只是辅助。"""
+    df = pd.DataFrame(
         [
             {
                 "股票": p.name or p.code,
-                "浮动盈亏": fmt_money(p.unrealized_pnl, signed=True),
-                "收益率": fmt_pct(p.unrealized_pnl_pct, signed=True),
+                "浮动盈亏": style.change_plain(fmt_money(p.unrealized_pnl, signed=True), p.unrealized_pnl),
+                "收益率": style.change_plain(fmt_pct(p.unrealized_pnl_pct, signed=True), p.unrealized_pnl_pct),
                 "仓位": fmt_pct(p.weight),
             }
             for p in summary.positions
         ]
     )
+    return style.style_change_columns(df, ["浮动盈亏", "收益率"])
 
 
 def holdings_table(summary: PortfolioSummary) -> pd.DataFrame:
@@ -63,8 +68,8 @@ def holdings_table(summary: PortfolioSummary) -> pd.DataFrame:
                 "行情时间": bj_time(p.quote_time, "%m-%d %H:%M:%S"),
                 "持仓成本": fmt_money(p.cost_basis),
                 "市值": fmt_money(p.market_value),
-                "浮动盈亏": fmt_money(p.unrealized_pnl, signed=True),
-                "收益率": fmt_pct(p.unrealized_pnl_pct, signed=True),
+                "浮动盈亏": style.change_plain(fmt_money(p.unrealized_pnl, signed=True), p.unrealized_pnl),
+                "收益率": style.change_plain(fmt_pct(p.unrealized_pnl_pct, signed=True), p.unrealized_pnl_pct),
                 "仓位": fmt_pct(p.weight),
             }
             for p in summary.positions
@@ -140,21 +145,25 @@ def _edit_section(user_id: int) -> None:
             st.rerun()
 
 
-def _distribution(summary: PortfolioSummary) -> None:
+def distribution(summary: PortfolioSummary, max_single_weight: Decimal | None = None) -> None:
     priced = [p for p in summary.positions if p.weight is not None]
     if not priced:
         return
     st.markdown("#### 仓位分布")
-    df = pd.DataFrame(
-        {"股票": [p.name or p.code for p in priced], "仓位 %": [float(p.weight * 100) for p in priced]}
-    ).set_index("股票")
-    st.bar_chart(df, horizontal=True)
+    rows = [
+        (p.name or p.code, float(p.weight * 100), f"{p.name or p.code}：仓位 {fmt_pct(p.weight)}，市值 {fmt_money(p.market_value)} 元")
+        for p in priced
+    ]
+    limit = float(max_single_weight * 100) if max_single_weight is not None else None
+    chart = style.share_bar_chart(rows, limit, f"单只上限 {fmt_pct(max_single_weight)}" if limit else "")
+    described = "；".join(f"{name} {pct:.1f}%" for name, pct, _ in sorted(rows, key=lambda r: -r[1]))
+    st.altair_chart(chart, width="stretch", theme=None, alt=f"仓位分布：{described}")
 
 
 @safe_page
 def render() -> None:
     user = svc.require_user()
-    st.title("我的持仓")
+    st.title("💼 我的持仓")
     snap = svc.services().portfolio.snapshot(user.id)
     summary = snap.summary
     st.caption(f"更新于 {bj_time(snap.as_of, '%Y-%m-%d %H:%M:%S')}（北京时间，{describe_market_phase(snap.as_of)}）")
@@ -169,7 +178,9 @@ def render() -> None:
         st.caption(f"{COST_NOTE}{REALIZED_NOTE}价格 30 秒内重复刷新会使用缓存。")
         if st.button("刷新行情"):
             st.rerun()
-        _distribution(summary)
+        with svc.services().db.session() as sess:
+            limit = repo.get_risk_settings(sess, user.id).max_single_weight
+        distribution(summary, limit)
 
     _add_form(user.id)
     _edit_section(user.id)

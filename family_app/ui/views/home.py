@@ -10,6 +10,7 @@ from family_app.market.session import describe_market_phase
 from family_app.portfolio.calculations import fmt_pct
 from family_app.ui import nav
 from family_app.ui import services as svc
+from family_app.ui import style
 from family_app.ui.components import bj_time, rating_text, resolve_stock_input, safe_page, status_badge
 from family_app.ui.views.history import SELECTED_KEY
 from family_app.ui.views.holdings import summary_metrics
@@ -24,22 +25,19 @@ def _watchlist(user_id: int) -> None:
         items = list(repo.list_watchlist(sess, user_id))
     if items:
         quotes = s.quotes.get_quotes([w.code for w in items])
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "股票": f"{(quotes[w.code].name or w.name)}（{w.code}）",
-                        "现价": f"{quotes[w.code].price:,.2f}" if quotes[w.code].price is not None else "—",
-                        "涨跌幅": f"{quotes[w.code].change_pct:+.2f}%" if quotes[w.code].change_pct is not None else "—",
-                        "行情": status_badge(quotes[w.code].status, quotes[w.code].status_label),
-                        "行情时间": bj_time(quotes[w.code].quote_time, "%m-%d %H:%M"),
-                    }
-                    for w in items
-                ]
-            ),
-            hide_index=True,
-            width="stretch",
+        df = pd.DataFrame(
+            [
+                {
+                    "股票": quotes[w.code].name or w.name or w.code,
+                    "现价": f"{quotes[w.code].price:,.2f}" if quotes[w.code].price is not None else "—",
+                    "涨跌幅": style.change_plain(f"{quotes[w.code].change_pct:+.2f}%", quotes[w.code].change_pct)
+                    if quotes[w.code].change_pct is not None else "—",
+                    "行情": status_badge(quotes[w.code].status, quotes[w.code].status_label),
+                }
+                for w in items
+            ]
         )
+        st.dataframe(style.style_change_columns(df, ["涨跌幅"]), hide_index=True, width="stretch")
     else:
         st.caption("还没有自选股。")
 
@@ -89,12 +87,15 @@ def _recent_reports(user_id: int) -> None:
 @safe_page
 def render() -> None:
     user = svc.require_user()
-    st.title(f"{user.display_name}，你好")
     s = svc.services()
-
     result = s.risk.assess_user(user.id)
     summary, report = result.snapshot.summary, result.report
-    st.caption(f"北京时间 {bj_time(result.snapshot.as_of)} · {describe_market_phase(result.snapshot.as_of)}")
+    as_of = result.snapshot.as_of
+    st.title(f"{user.display_name}，你好")
+    st.markdown(
+        style.pill(describe_market_phase(as_of), "blue") + f'<span class="fa-muted">北京时间 {style.esc(bj_time(as_of))}</span>',
+        unsafe_allow_html=True,
+    )
 
     st.markdown("#### 持仓总览")
     if summary.positions:
@@ -106,7 +107,7 @@ def render() -> None:
     if report.warnings:
         st.markdown("#### 风险提醒")
         for f in report.warnings[:3]:
-            st.warning(f.title)
+            st.warning(f.title, icon="⚠️")
         if len(report.warnings) > 3:
             st.caption(f"还有 {len(report.warnings) - 3} 项，见「风险分析」。")
 

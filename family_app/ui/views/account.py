@@ -13,7 +13,7 @@ from family_app.ui.components import safe_page
 @safe_page
 def render() -> None:
     user = svc.require_user()
-    st.title("我的账户")
+    st.title("👤 我的账户")
     st.markdown(f"用户名：**{user.username}**　显示名称：**{user.display_name}**　{'（管理员）' if user.is_admin else ''}")
 
     st.markdown("#### 修改密码")

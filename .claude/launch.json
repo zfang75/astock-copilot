@@ -16,9 +16,9 @@
     {
       "name": "family-demo",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "streamlit", "run", "family_app/ui/app.py", "--server.headless", "true", "--server.port", "8503"],
+      "runtimeArgs": ["-m", "family_app", "--server.headless", "true"],
       "port": 8503,
-      "env": {"FAMILY_DATA_DIR": "C:/Users/51394/AppData/Local/Temp/claude_demo/fam", "FAMILY_DEEP_MODEL": "gpt-5.4-mini"}
+      "env": {"FAMILY_DATA_DIR": "C:/Users/51394/AppData/Local/Temp/claude_demo/fam", "FAMILY_PORT": "8503", "FAMILY_DEEP_MODEL": "gpt-5.4-mini"}
     }
   ]
 }

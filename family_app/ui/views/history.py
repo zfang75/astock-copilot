@@ -16,7 +16,7 @@ STATUS_CN = {"running": "进行中", "completed": "已完成", "failed": "未完
 @safe_page
 def render() -> None:
     user = svc.require_user()
-    st.title("历史报告")
+    st.title("🗂️ 历史报告")
     with svc.services().db.session() as sess:
         reports = list(repo.list_reports(sess, user.id, limit=200))
     if not reports:

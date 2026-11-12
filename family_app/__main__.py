@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from family_app.ui.style import THEME_FLAGS
+
 APP = Path(__file__).resolve().parent / "ui" / "app.py"
 
 
@@ -32,6 +34,8 @@ def build_command(argv: list[str] | None = None) -> list[str]:
         "--client.toolbarMode", "minimal",
         "--client.showErrorDetails", "none",
         "--browser.gatherUsageStats", "false",
+        # 浅色主题：只通过启动参数设置，不改原项目共用的 .streamlit/config.toml
+        *THEME_FLAGS,
         *(argv if argv is not None else sys.argv[1:]),
     ]
 
