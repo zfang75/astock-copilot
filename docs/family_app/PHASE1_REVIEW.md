@@ -15,7 +15,7 @@
 | 模型 API | OpenAI，key 在 `.env`，已验证可访问 gpt-5.4 / gpt-5.4-mini |
 | 原版 Streamlit | `streamlit run web/app.py`，端口 8501，已启动 |
 | 真实 A 股研究 | 600519，交易日 2026-11-11，12 个阶段全部完成，约 4 分钟（实测） |
-| 数据源连通性 | 腾讯 / 新浪 / 东财新闻 / 百度 / 同花顺可用；mootdx 通达信 TCP 7709 握手全部被拒（实测） |
+| 数据源连通性 | 腾讯 / 新浪 / 东财 / 同花顺可用；百度时好时坏（风控）；mootdx 通达信 TCP 7709 握手全部被拒（实测） |
 
 ---
 
@@ -90,7 +90,8 @@ END
 | 新浪 | K 线（回退）、财报三表 | ✅ |
 | 东财 push2 / datacenter / np-weblist | 资金流、龙虎榜、解禁、板块、新闻 | ⚠️ 新闻可用；资金流和 push2 个股信息偶发断连或超时 |
 | 同花顺 | EPS 一致预期 | ✅ |
-| 百度股市通 | 申万一级 / 二级行业、概念板块 | ✅（约 1 秒） |
+| 百度股市通 | 申万一级 / 二级行业、概念板块 | ⚠️ 第一次可用，之后连续 403 风控拦截（对 Python requests 的 TLS 指纹） |
+| 东财 F10 公司资料 | EM2016 三级行业，可批量 | ✅（5 只约 0.7 秒） |
 
 ### 1.5 如何触发一次完整研究
 
@@ -132,7 +133,7 @@ final_state, rating = ta.propagate("600519", "2026-11-11")
 | 实时报价（持仓计价） | `a_stock._tencent_quote(codes)` 批量报价；需在适配层补解析时间戳与停牌状态 |
 | 代码校验 | `a_stock._normalize_ticker()`，已拒绝港股和美股 |
 | 中文名解析 | `a_stock.resolve_ticker()`（当前依赖 mootdx，见第 4 节问题 1） |
-| 行业分类 | `a_stock.get_concept_blocks()`，百度申万一级 / 二级（返回文本，需在适配层结构化） |
+| 行业分类 | 东财 F10 `RPT_F10_BASIC_ORGINFO` 的 EM2016 行业，经 `a_stock._em_get` 节流（第 4 步实测后从百度申万改为东财，见 `family_app/market/industry.py`） |
 | 缺失数据告警 | `final_state["missing_data_tasks"]`，可直接在报告页展示 |
 | 未来函数防护 | `a_stock._is_historical()` / `_snapshot_notice()`，按北京日期判断 |
 | 报告导出 | `web/pdf_export.py` 的 `generate_pdf()` / `generate_markdown()` |
