@@ -44,7 +44,7 @@ uv pip install --python .venv/Scripts/python.exe -e .
 cp .env.example .env
 ```
 
-用 OpenAI 时只需要填 `OPENAI_API_KEY=`。其它可选项见下面的「配置项」。
+本机试用 OpenAI 时只需要填 `OPENAI_API_KEY=`。**香港服务器上用 DeepSeek（主）/ 通义千问（备）**，写法见 `docs/family_app/DEPLOY.md` 第 1 节；`deepseek-chat`、`deepseek-reasoner` 已于 2026-07-24 停用，不要再用。
 
 ### 3. 创建第一个管理员
 
@@ -86,8 +86,8 @@ cp .env.example .env
 |---|---|---|
 | `OPENAI_API_KEY` | 无 | 用 OpenAI 时必填。其它供应商用原项目对应的变量 |
 | `FAMILY_LLM_PROVIDER` | `openai` | 模型供应商，取值同原项目（deepseek、qwen 等） |
-| `FAMILY_DEEP_MODEL` | `gpt-5.4` | 研究经理、投资组合经理用的深度模型 |
-| `FAMILY_QUICK_MODEL` | `gpt-5.4-mini` | 分析师、辩论和追问用的快速模型 |
+| `FAMILY_DEEP_MODEL` | `gpt-5.4` | 研究经理、投资组合经理用的深度模型（服务器建议 `deepseek-v4-pro`） |
+| `FAMILY_QUICK_MODEL` | `gpt-5.4-mini` | 分析师、辩论和追问用的快速模型（服务器建议 `deepseek-v4-flash`） |
 | `BACKEND_URL` | 空 | 走第三方网关时填写 |
 | `FAMILY_DATA_DIR` | `项目目录/family_data` | 数据库与每人的研究文件 |
 | `FAMILY_DATABASE_URL` | 数据目录里的 SQLite | 以后迁移 PostgreSQL 只改这一项 |

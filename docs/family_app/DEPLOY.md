@@ -1,82 +1,155 @@
-# 家投研 AI · 云服务器部署指南
+# 家投研 AI · 云服务器部署指南（香港方案）
 
-> 状态：容器与 HTTPS 配置已在本机 Docker 验证；**尚未部署到任何公网服务器**。
-> 公网上线前必须完成文末的「上线前安全检查」。
+> 状态：容器、HTTPS、备份恢复已在本机 Docker 验证；**尚未部署到任何公网服务器**。
+> 上线前逐项完成 `GO_LIVE_CHECKLIST.md`。
 
-## 1. 先做两个决定：服务器放在哪里、用哪个模型
+## 0. 已定方案
 
-这两件事互相牵制：
+| 项目 | 选择 |
+|---|---|
+| 服务器 | 香港云服务器，Ubuntu 24.04，2 核 4 GB 起步，40 GB 硬盘 |
+| 模型 | DeepSeek 为主，通义千问（Qwen）备用；不在服务器上使用 OpenAI |
+| 域名 | 独立 .com 域名（香港服务器不需要 ICP 备案） |
+| 代码 | GitHub 私有仓库，保留现有 git 历史 |
 
-- OpenAI 的 API **不对中国大陆和香港开放**，大陆服务器也难以稳定访问。
-- 大陆云服务器用域名对外提供网站，需要先做 **ICP 备案**（通常数周）。
-- 原项目的数据源（通达信、东方财富、新浪、财联社）在海外网络下**部分不可用**：
-  在芝加哥实测通达信全部连不上、财联社失败，每次研究缺 3 项数据。
+## 1. 模型配置
 
-| 方案 | 服务器 | 模型 | 备案 | 数据完整度 | 家人在国内访问 |
-|---|---|---|---|---|---|
-| A | 中国大陆 | 国产模型（DeepSeek / 通义千问） | **需要** | 最好 | 最快 |
-| B | 香港 | 国产模型（DeepSeek / 通义千问） | 不需要 | 预计较好，需实测 | 较快 |
-| C | 新加坡 / 日本 | OpenAI | 不需要 | 预计部分缺失，需实测 | 一般，可能不稳定 |
+写在服务器的 `.env` 里（`.env.example` 末尾有模板）。
 
-切换模型只需改 `.env`，代码不用动，例如：
+### DeepSeek（主用）
 
 ```
 FAMILY_LLM_PROVIDER=deepseek
-FAMILY_DEEP_MODEL=deepseek-chat
-FAMILY_QUICK_MODEL=deepseek-chat
-DEEPSEEK_API_KEY=...
+FAMILY_QUICK_MODEL=deepseek-v4-flash
+FAMILY_DEEP_MODEL=deepseek-v4-pro
+DEEPSEEK_API_KEY=你的key
 ```
 
-换模型后要重新跑一次真实研究，确认工具调用和中文输出正常（原项目 README 提到部分轻量模型工具调用不稳定）。
+- ⚠️ `deepseek-chat`、`deepseek-reasoner` 已于 **2026-07-24 停用**，不要再用（原项目的部分示例仍写着它们）。
+- DeepSeek 当前的 Flash 模型 ID 是 `deepseek-flash`（V4.1 Flash）。它**不在原项目的模型能力表里**
+  （`tradingagents/llm_clients/capabilities.py`），结构化输出可能先失败再退回自由文本、输出长度也不受 V4 的
+  8192 上限约束。原项目的规则是「新模型家族实测后再登记」，所以在 `MODEL_TEST.md` 的实测完成前，
+  快速模型先用 `deepseek-v4-flash`：它已在能力表里，DeepSeek 目前把它**临时**转到 V4.1 Flash。
+- 价格分高峰 / 非高峰（高峰：周一至周五 UTC 01:00–04:00、06:00–10:00，即北京时间 09:00–12:00、14:00–18:00）。
 
-**服务器配置建议**：2 核 CPU、4 GB 内存、40 GB 硬盘起步。研究串行执行，主要开销在调用模型，本机算力要求不高。
+### 通义千问（备用）
 
-## 2. 服务器准备（以 Ubuntu 22.04/24.04 为例）
+```
+FAMILY_LLM_PROVIDER=qwen
+FAMILY_QUICK_MODEL=qwen-flash
+FAMILY_DEEP_MODEL=qwen-plus
+DASHSCOPE_API_KEY=你的key
+```
 
-1. 只用 SSH 密钥登录，关闭密码登录与 root 远程登录。
-2. 防火墙只开 22、80、443：
+- **API Key 按区域绑定**：在哪个区域创建的 key，只能调用那个区域的接口，用错返回 401 `invalid_api_key`
+  （阿里云百炼官方文档，2026-11-12 查询）。
+- 原项目默认连**北京**旧地址 `https://dashscope.aliyuncs.com/compatible-mode/v1`。官方说明它「仍然可用」，
+  但建议改用工作空间专属域名，未给停用日期。用北京区域的 key 时可以不设 `BACKEND_URL`。
+- 用**香港**或**新加坡**区域的 key 时，必须设 `BACKEND_URL` 为控制台里显示的工作空间地址，格式：
+  - 香港：`https://{WorkspaceId}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1`
+  - 新加坡：`https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`
+  以控制台显示为准；新加坡（国际）价格明显高于北京（见 `MODEL_TEST.md`）。
+- 注意 `BACKEND_URL` 对当前选用的供应商生效；从 Qwen 切回 DeepSeek 时要把它清空。
+- Qwen 不在原项目的模型能力表里，同样要先实测。
+
+### 切换到备用模型
+
+改 `.env` 里上面几行，然后：
+
+```bash
+docker compose -f docker-compose.family.yml --profile https up -d
+```
+
+服务器 `.env` 里**不要**留 `OPENAI_API_KEY`。
+
+## 2. 服务器准备（Ubuntu 24.04）
+
+1. **SSH**：只用密钥登录，`/etc/ssh/sshd_config` 里 `PasswordAuthentication no`、`PermitRootLogin no`。
+2. **防火墙**：
 
    ```bash
    sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw enable
    ```
 
-   云厂商控制台的「安全组」也要做同样的限制。**不要开放 8502。**
-3. 安装 Docker（官方文档的 `get.docker.com` 脚本或发行版的 docker 包）。
-4. 域名的 A 记录解析到服务器 IP。
+   云厂商控制台的「安全组」也只放行 22、80、443（443 含 UDP，用于 HTTP/3）。
+   ⚠️ **Docker 发布的端口会绕过 UFW 规则**。本项目的网站容器只绑定 `127.0.0.1:8502`，所以 8502 不会暴露；
+   **不要**把 `docker-compose.family.yml` 里的 `"127.0.0.1:8502:8502"` 改成 `"8502:8502"`（有测试把关）。
+3. **Docker**：按 Docker 官方文档安装 Docker Engine 和 compose 插件（apt 仓库方式），并 `sudo systemctl enable docker`，
+   保证重启后自动拉起（容器设置了 `restart: unless-stopped`）。
+4. **交换分区**：4 GB 内存在构建镜像时比较紧，建议加 2 GB swap：
 
-## 3. 部署
+   ```bash
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+
+5. **时区**：网站内部一律按北京时间判断交易时段，与服务器时区无关；但 cron 备份按服务器时区触发：
+
+   ```bash
+   sudo timedatectl set-timezone Asia/Hong_Kong
+   ```
+
+6. **自动安全更新**：`sudo apt install unattended-upgrades`。
+7. **域名**：A 记录解析到服务器 IP。Caddy 申请证书需要公网能访问到服务器的 80 端口。
+
+## 3. 代码：GitHub 私有仓库
+
+本地（只需一次）：
 
 ```bash
-git clone <你的私有仓库地址> family-copilot && cd family-copilot
-cp .env.example .env        # 填模型 API Key、FAMILY_DOMAIN、FAMILY_ACME_EMAIL
+git remote add origin git@github.com:<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+推送前已核对（`GO_LIVE_CHECKLIST.md` 第 1 节）：跟踪的文件和完整 git 历史里没有密钥、数据库、用户数据、备份。
+服务器拉代码建议用**只读 Deploy Key**，不要把个人 GitHub 账号的密钥放到服务器上。
+
+## 4. 部署
+
+```bash
+git clone git@github.com:<你的用户名>/<仓库名>.git family-copilot && cd family-copilot
+cp .env.example .env    # 按第 1 节填模型；再填 FAMILY_DOMAIN、FAMILY_ACME_EMAIL
 chmod 600 .env
 docker compose -f docker-compose.family.yml --profile https up -d --build
 docker compose -f docker-compose.family.yml exec family python -m family_app.auth.cli init-admin
 ```
 
-然后用手机浏览器打开 `https://你的域名`。Caddy 会自动申请并续期证书。
+然后用手机浏览器打开 `https://你的域名`。
 
-⚠️ 仓库必须是**私有**的。`.env`、`family_data/` 已被 `.gitignore` 和 `.dockerignore` 排除，不会进仓库或镜像。
+## 5. 上线后在服务器上实测（家人使用前）
 
-## 4. 备份
+香港网络到各数据源、到模型接口的情况只能在服务器上测。脚本在仓库的 `scripts/` 下，不在镜像里，运行时挂载进去：
+
+```bash
+B="docker compose -f docker-compose.family.yml run --rm -v $PWD/scripts:/scripts:ro --entrypoint python family /scripts/family_benchmark.py"
+$B sources                                                   # 数据源连通性（不调用模型）
+$B probe --provider deepseek --models deepseek-v4-flash,deepseek-flash,deepseek-v4-pro
+$B research --provider deepseek --quick deepseek-v4-flash --deep deepseek-v4-flash --label 快速 --out /data/bench
+$B research --provider deepseek --quick deepseek-v4-flash --deep deepseek-v4-pro --label 深度 --out /data/bench
+```
+
+结果会打印出来，并保存在数据卷的 `/data/bench/`。判读方法见 `MODEL_TEST.md`。
+⚠️ 如果 `sources` 显示通达信不可用：每次研究会多出约 2 分钟的探测时间（本机海外网络实测 144 秒），
+数据会自动改用新浪，结论不受影响，但等待更久。
+
+## 6. 备份与恢复（已在本机做过完整演练）
 
 数据都在名为 `family_data` 的 Docker 数据卷里（数据库、每人的研究文件、备份）。
 
-每天自动备份（服务器上 `crontab -e`）：
+**每天自动备份**（`crontab -e`，服务器时区为 Asia/Hong_Kong 时是凌晨 3:30）：
 
 ```
 30 3 * * * cd /path/to/family-copilot && docker compose -f docker-compose.family.yml exec -T family python -m family_app.ops.backup create >> backup.log 2>&1
 ```
 
-备份保存在数据卷的 `backups/` 下，默认保留 14 份（`FAMILY_BACKUP_KEEP`）。**同一台机器上的备份防不了服务器丢失**，还要定期把它复制到别处：
+备份保存在数据卷的 `backups/` 下，默认保留 14 份（`FAMILY_BACKUP_KEEP`）。**同一台机器上的备份防不了服务器丢失**，
+要定期复制到别处（另一台电脑或对象存储）：
 
 ```bash
 docker compose -f docker-compose.family.yml cp family:/data/backups ./offsite-backups
 ```
 
-然后把 `offsite-backups/` 传到另一台机器或对象存储。
-
-恢复（会先把当前数据库另存一份）：
+**在同一台服务器上恢复**（会先把当前数据库另存一份）：
 
 ```bash
 docker compose -f docker-compose.family.yml exec family python -m family_app.ops.backup list
@@ -85,27 +158,30 @@ docker compose -f docker-compose.family.yml run --rm --entrypoint python family 
 docker compose -f docker-compose.family.yml start family
 ```
 
-## 5. 更新
+**换一台新服务器恢复**（演练过的流程：原环境连同数据卷整个删除后，在全新环境里恢复，账户、密码、持仓、
+报告、追问、风险设置全部还原）：
 
 ```bash
+docker compose -f docker-compose.family.yml --profile https up -d --build      # 新服务器先正常部署
+docker compose -f docker-compose.family.yml exec family mkdir -p /data/backups
+docker compose -f docker-compose.family.yml cp ./offsite-backups/backups/family-20261112-033000.db family:/data/backups/
+docker compose -f docker-compose.family.yml stop family
+docker compose -f docker-compose.family.yml run --rm --entrypoint python family -m family_app.ops.backup restore family-20261112-033000.db
+docker compose -f docker-compose.family.yml start family
+```
+
+## 7. 更新
+
+```bash
+docker compose -f docker-compose.family.yml exec -T family python -m family_app.ops.backup create
 git pull
 docker compose -f docker-compose.family.yml --profile https up -d --build
 ```
 
-更新前先手动做一次备份。
+## 8. 常用排查
 
-## 6. 上线前安全检查
-
-逐项确认后才能对家人开放：
-
-- [x] 独立安全审查的问题已修复（见 `SECURITY_REVIEW.md`，2026-11-12）
-- [ ] 全量测试 0 failed
-- [ ] 8502 端口从公网不可达（只有 80/443）
-- [ ] `https://` 证书有效，`http://` 自动跳转到 HTTPS
-- [ ] 响应头里有 `Strict-Transport-Security`、`X-Frame-Options: DENY`
-- [ ] 管理员密码足够长，且只有管理员知道
-- [ ] 用两个账户实测：互相看不到持仓、报告
-- [ ] 连续输错 5 次密码会锁定
-- [ ] 刻意制造一次错误（例如临时填错 API Key），页面只显示中文提示、没有堆栈
-- [ ] 备份能生成，并在另一台机器上成功恢复过一次
-- [ ] 模型 API 设置了**用量上限 / 预算提醒**（在模型供应商的控制台里设置）
+```bash
+docker compose -f docker-compose.family.yml --profile https ps        # 状态与健康检查
+docker compose -f docker-compose.family.yml logs --tail 100 family    # 网站日志（不含持仓与密码）
+docker stats --no-stream                                              # 内存占用（网站容器上限 2 GB）
+```

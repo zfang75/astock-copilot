@@ -225,3 +225,7 @@ family_data/
 .env.*
 !.env.example
 !.env.enterprise.example
+
+# 部署文档里的异地备份目录与 cron 日志：里面是完整的数据库备份，绝不提交
+offsite-backups/
+backup.log

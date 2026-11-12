@@ -23,3 +23,9 @@ family_data
 docker-compose.family.yml
 Dockerfile.family
 deploy/backups
+
+# .env 的变体、异地备份目录、cron 日志
+.env.*
+!.env.example
+offsite-backups
+backup.log

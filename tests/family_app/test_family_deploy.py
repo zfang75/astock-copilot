@@ -198,8 +198,16 @@ def _lines(name):
 
 def test_dockerignore_keeps_user_data_and_secrets_out_of_image():
     lines = _lines(".dockerignore")
-    for required in (".env", "family_data", "*.db"):
+    for required in (".env", ".env.*", "family_data", "*.db", "offsite-backups", "backup.log"):
         assert required in lines, f".dockerignore 缺少 {required}"
+
+
+def test_gitignore_keeps_secrets_data_and_backups_out_of_repo():
+    """部署文档会让人把异地备份拷到项目目录下的 offsite-backups/，必须被忽略。"""
+    lines = _lines(".gitignore")
+    for required in (".env", ".env.*", "family_data/", "offsite-backups/", "backup.log"):
+        assert required in lines, f".gitignore 缺少 {required}"
+    assert "!.env.example" in lines
 
 
 def test_compose_binds_app_to_localhost_only():
