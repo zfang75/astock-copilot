@@ -18,3 +18,26 @@ Modifications in this fork include:
 - Various prompt and pipeline adaptations for A-share market specifics
 
 See CHANGES_FROM_UPSTREAM.md for the full list of modifications.
+
+---
+
+Family A-Share Copilot (家投研 AI)
+A family-use derivative of TradingAgents-Astock, licensed under the
+Apache License, Version 2.0.
+
+Additions:
+- family_app/: multi-user accounts, per-user holdings and watchlists,
+  deterministic portfolio valuation and risk analysis, research job queue
+  and report storage built on the TradingAgentsGraph public interface,
+  and a Chinese Streamlit web UI
+- README_FAMILY.md, docs/family_app/, tests/family_app/
+
+Modifications to TradingAgents-Astock files:
+- tradingagents/dataflows/a_stock.py: Tencent HTTP fallback for Chinese
+  stock-name resolution when mootdx is unreachable
+- web/stock_display.py: Tencent fallback for display names; report text is
+  rewritten only with trusted names (never names guessed from LLM output)
+- tests/conftest.py, tests/test_lookahead_guard.py: test isolation fixes
+  (empty API-key placeholders; market-timezone "today")
+- pyproject.toml, .gitignore: dependencies and packaging for family_app
+See the "未发布（本地 fork）" section of CHANGELOG.md for details.

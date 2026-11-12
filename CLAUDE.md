@@ -108,7 +108,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-562 passed / 14 skipped / **0 failed**（v0.5.21 实测，Python 3.12；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+935 passed / 14 skipped / **0 failed**（2026-11-12 本地 fork 实测，含家庭版 349 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -159,6 +159,39 @@ provider —— 正是启用订阅要避免的事。`_timeout_for` 收的轮数�
 
 ### 待处理 PR
 - PR #18（hejingchi）：start_date 功能 + 主题切换 + Windows 字体。不建议直接 merge（与 v0.2.6 冲突），start_date 功能值得后续自行实现。
+
+## 家庭版 family_app（本地二次开发）
+
+家庭多用户版本，说明见 `README_FAMILY.md`，设计审查见 `docs/family_app/PHASE1_REVIEW.md`。
+入口 `python -m family_app`（带上 toolbarMode / showErrorDetails 等启动参数，默认 8502），与原版 `web/`（8501）并存。
+**只通过公开接口调用原项目**（`TradingAgentsGraph.prepare_graph_run / graph.stream /
+finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_app/`，别改原项目核心。
+
+改 family_app 前必读：
+- **用户隔离在仓储层**：`family_app/database/repositories.py` 里持仓/自选股/报告/风险设置的
+  每个函数都要求 `user_id` 并按它过滤；越权与不存在返回同一个 `NotFound`。新增数据表照此办理，
+  UI 不直接写查询。`user_id` 只能来自登录会话。
+- **金额用 `Decimal`，存 `DecimalString`**（SQLite 的 Numeric 实为浮点）。持仓/风险计算是纯函数，
+  测试预期值手算成字面量，别用被测代码反推。
+- **价格必须带来源 + 行情时间 + 状态**（`family_app/market/quotes.py`）。宁可标「可能已过期」，
+  不把旧价格说成实时；取不到就是 `None`，不能当 0。
+- **研究结果原样入库**：不要调用 `web/stock_display.normalize_report_state_mentions`（它曾把从
+  LLM 正文猜出的「短期动量转弱」当股票名写回报告）。原项目落盘状态不含 `data_quality_summary`，
+  family_app 另存在 meta 里。
+- **研究串行**：`dataflows/config.py` 的配置是进程级全局变量，并发研究会互相覆盖；
+  `ResearchRunner` 只有一个 worker，别改成线程池。每人的 `results_dir` / `memory_log_path` 分开，
+  断点续跑关闭（原断点按股票+日期区分，多人会串）。
+- **页面出错不暴露细节**：页面函数套 `safe_page`；`app.py` 里强制
+  `client.showErrorDetails = "none"`（旧写法 `false` 在新版 Streamlit 仍显示堆栈）。
+  `safe_page` 必须放行 st.stop / st.rerun 的控制流异常。
+- **日期一律北京时间**（`family_app/market/session.py`），主机在海外时本地日期会差一天。
+- **中文名先问腾讯**（`family_app/ui/components.resolve_stock_input`）：通达信不可达时原项目
+  的 `resolve_ticker` 要探测十几台服务器，实测约 158 秒，页面会像卡死。
+- `ProgressTracker.elapsed` 是属性不是方法（曾因此让进度页崩溃）。
+
+### 测试基线（含家庭版）
+干净环境 `pytest tests/`：**0 failed** 才算正常。家庭版测试在 `tests/family_app/`，全部模拟，
+不联网、不耗 LLM 额度；页面用 Streamlit `AppTest` 驱动。
 
 ## Issue 归档
 所有 GitHub Issue 的详细记录在 `issues/` 文件夹中，包含问题描述、根因分析、修复方案和当前状态。
