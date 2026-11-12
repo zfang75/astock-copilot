@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Breaking changes within the 0.x line are called out explicitly.
 
+## 未发布（本地 fork）
+
+### 修复：通达信不可达时股票名称解析失败，且猜错的名称被写回报告
+
+海外 / 公司网络常拦 mootdx 的 TCP 7709，全市场名称表拿不到，引出两个问题：
+
+- `resolve_ticker()` 输入中文名直接报错。现在改用腾讯 smartbox 搜索兜底，只收
+  `GP-A` 开头的 A 股（滤掉基金、REIT、LOF），匹配规则与全表一致，结果仍过
+  `_normalize_ticker()`。两个来源都失败时才报不可达。
+- Web 显示层拿不到名称时从 LLM 正文里猜，实测把「短期动量转弱」当成 600519 的名称，
+  并在落盘前把报告里每处 `600519` 改写，原始报告无法还原。现在名称先查腾讯行情；
+  正文猜名排除行情描述词；改写正文只用可信名称（数据源或显式输入），猜出来的名字只用于标题显示。
+
+### 测试
+
+- `conftest` 的占位 API key 改为空字符串也替换。照 `.env.example` 复制出的 `.env` 会把
+  留空的 key 以空字符串载入，此前让 `test_llm_timeout` 在全量运行时随顺序失败。
+
 ## [0.5.22] — 2026-10-31
 
 ### 修复：历史分析混入实时北向资金（#121）

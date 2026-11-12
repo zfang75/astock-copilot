@@ -173,14 +173,77 @@ def resolve_ticker(user_input: str) -> str:
         return _normalize_ticker(s)
 
     clean = s.replace(" ", "").replace("　", "")
-    n2c, _ = _build_name_code_map()
+    try:
+        n2c, _ = _build_name_code_map()
+    except ValueError as map_err:
+        # 通达信 TCP 7709 在海外/公司网络常被拦，全市场名称表拿不到。
+        # 改用腾讯 HTTP 搜索出候选，再走下面同一套匹配规则。
+        n2c = _tencent_name_candidates(clean, map_err)
 
+    return _match_stock_name(s, clean, n2c)
+
+
+_TENCENT_SMARTBOX_URL = "https://smartbox.gtimg.cn/s3/"
+
+
+def _tencent_name_candidates(clean: str, map_err: Exception) -> dict[str, str]:
+    """mootdx 名称表不可用时的备用：腾讯 smartbox 搜索，返回 {名称: 代码}。
+
+    只收 A 股（类型以 ``GP-A`` 开头，科创板是 ``GP-A-KCB``），且代码与
+    ``_build_name_code_map`` 同口径（``[036]`` 开头 6 位）。基金、REIT、LOF
+    混在搜索结果里，必须滤掉，否则「平安」会匹配出一串基金。
+
+    与全市场表的差别：搜索只返回最相关的若干条，所以模糊输入可能比全表少出
+    几个候选。精确名称不受影响。
+    """
+    try:
+        resp = _requests.get(
+            _TENCENT_SMARTBOX_URL,
+            params={"v": 2, "q": clean, "t": "gp"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=8,
+        )
+        resp.raise_for_status()
+        text = resp.text
+    except Exception as e:
+        raise ValueError(
+            "无法解析股票名称：通达信名称表不可用（%s），腾讯备用搜索也失败（%s）。"
+            "请稍后重试，或直接输入 6 位股票代码。" % (map_err, e)
+        ) from e
+
+    # 正常响应是纯 ASCII 的 \uXXXX 转义；只在纯 ASCII 时解码，避免把已经是
+    # 中文的文本再按 unicode_escape 解一遍而变成乱码。
+    if text.isascii():
+        text = text.encode("ascii").decode("unicode_escape")
+
+    match = _re.search(r'v_hint="([^"]*)"', text)
+    body = match.group(1) if match else ""
+    candidates: dict[str, str] = {}
+    if body in ("", "N"):
+        return candidates
+    for item in body.split("^"):
+        parts = item.split("~")
+        if len(parts) < 5:
+            continue
+        code, name, kind = parts[1].strip(), parts[2], parts[4].strip()
+        if not kind.startswith("GP-A") or not _re.match(r"^[036]\d{5}$", code):
+            continue
+        clean_name = name.replace(" ", "").replace("　", "")
+        if clean_name:
+            candidates[clean_name] = code
+    return candidates
+
+
+def _match_stock_name(s: str, clean: str, n2c: dict[str, str]) -> str:
+    """名称 → 代码的匹配规则。mootdx 全表与腾讯备用两条路共用，口径一致。"""
+    # 返回值仍过 _normalize_ticker：名称表来自外部数据源，不能因为"是查出来的"
+    # 就绕过非 A 股防护（见 CLAUDE.md「非 A 股代码防护」）。
     if clean in n2c:
-        return n2c[clean]
+        return _normalize_ticker(n2c[clean])
 
     matches = {name: code for name, code in n2c.items() if clean in name}
     if len(matches) == 1:
-        return next(iter(matches.values()))
+        return _normalize_ticker(next(iter(matches.values())))
     if len(matches) > 1:
         examples = ", ".join(f"{n}({c})" for n, c in list(matches.items())[:5])
         raise ValueError(f"'{s}' 匹配到多只股票: {examples}，请输入完整名称或代码")

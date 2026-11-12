@@ -36,7 +36,33 @@ def _is_plausible_stock_name(value: str, code: str) -> bool:
         "报告",
         "当前",
         "最新",
+        # 行情/走势描述短语（实测把「600519 短期动量转弱」里的「短期动量转弱」
+        # 当成了股票名）。只收真实 A 股简称里不会出现的多字词，避免误伤。
+        "动量",
+        "走势",
+        "趋势",
+        "均线",
+        "跌破",
+        "突破",
+        "转弱",
+        "转强",
+        "上涨",
+        "下跌",
+        "震荡",
+        "放量",
+        "缩量",
+        "反弹",
+        "回调",
+        "短期",
+        "中期",
+        "长期",
+        "估值",
+        "评级",
+        "仓位",
     )
+    if value[0] in "的是为在对将与和及":
+        # 「600519 的估值……」这类句子片段，不是名称
+        return False
     return not any(marker in value for marker in non_name_markers)
 
 
@@ -81,10 +107,21 @@ def resolve_stock_name(ticker: str) -> str | None:
         from tradingagents.dataflows.a_stock import _build_name_code_map
 
         _, code_to_name = _build_name_code_map()
+        name = _clean_stock_name(code_to_name.get(code, ""))
     except Exception:
-        return None
+        name = ""
 
-    name = _clean_stock_name(code_to_name.get(code, ""))
+    if not name:
+        # 通达信名称表不可用（海外/公司网络常拦 TCP 7709）时，改用腾讯行情取名称。
+        # 没有这一步，下游会退到从 LLM 正文里猜名字——曾把「短期动量转弱」当成
+        # 600519 的名称并写回报告。
+        try:
+            from tradingagents.dataflows.a_stock import _tencent_quote
+
+            name = _clean_stock_name(_tencent_quote([code]).get(code, {}).get("name", ""))
+        except Exception:
+            name = ""
+
     return name or None
 
 
@@ -158,6 +195,24 @@ def _extract_stock_name_from_state(code: str, final_state: dict) -> str | None:
     return None
 
 
+def _trusted_stock_name(code: str, final_state: dict | None = None) -> str | None:
+    """可以用来改写报告正文的名称：不含从 LLM 正文里猜出来的结果。"""
+    name = resolve_stock_name(code)
+    if not name and final_state:
+        for key in (
+            "stock_name", "company_name", "stock_input", "raw_ticker", "input_ticker",
+            "company_of_interest",
+        ):
+            candidate = _clean_extracted_name(str(final_state.get(key, "")))
+            if _is_plausible_stock_name(candidate, code):
+                name = candidate
+                break
+    if not name:
+        return None
+    name = _clean_stock_name(name)
+    return name if name and name != code else None
+
+
 def stock_display_label(ticker: str, final_state: dict | None = None) -> str:
     """Format a stock as 'code name', falling back to the code when the name is unknown."""
     code = _resolve_display_code(ticker)
@@ -188,7 +243,12 @@ def normalize_stock_mentions(text: str, ticker: str, final_state: dict | None = 
     if not text:
         return text
 
-    code, name = stock_display_parts(ticker, final_state)
+    # 改写正文只用可信名称：数据源查到的，或 state 里显式记录的输入名。
+    # 不用 stock_display_parts()——它在拿不到名称时会从 LLM 正文里猜，猜错的
+    # 名字一旦经 normalize_report_state_mentions() 落盘，原始报告就再也无法
+    # 还原。拿不到可信名称时宁可只显示代码、原样保留正文。
+    code = _resolve_display_code(ticker)
+    name = _trusted_stock_name(code, final_state)
     if not name:
         return text
 
