@@ -1,0 +1,132 @@
+"""家庭版数据表：用户、持仓、自选股、研究报告。
+
+隔离规则：除 ``users`` 外，每张表都有 ``user_id`` 外键。读写一律经过
+``repositories.py``，那里的每个函数都要求传入 ``user_id`` 并按它过滤，
+UI 层不直接写查询。
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from family_app.database.types import DecimalString, UTCDateTime, utcnow
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # 登录名：小写字母、数字、下划线。显示名可以是中文。
+    username: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    # Argon2id 编码串（含算法、参数和盐），永远不存明文
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    # 登录失败计数与临时锁定，防止暴力猜密码
+    failed_login_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    password_changed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class Holding(Base):
+    """当前持仓。一个用户对同一只股票只有一行（合并后的持仓）。
+
+    第一版只记当前持仓与平均成本，不记交易流水，所以只能算未实现盈亏。
+    """
+
+    __tablename__ = "holdings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "code", name="uq_holding_user_code"),
+        CheckConstraint("shares > 0", name="ck_holding_shares_positive"),
+        Index("ix_holding_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code: Mapped[str] = mapped_column(String(6), nullable=False)
+    # 录入时的名称快照；显示时以行情数据源返回的名称为准
+    name: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    shares: Mapped[int] = mapped_column(Integer, nullable=False)
+    avg_cost: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    buy_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class WatchlistItem(Base):
+    __tablename__ = "watchlist"
+    __table_args__ = (
+        UniqueConstraint("user_id", "code", name="uq_watch_user_code"),
+        Index("ix_watch_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code: Mapped[str] = mapped_column(String(6), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    note: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class ResearchReport(Base):
+    """一次多智能体研究。``state_json`` 保存引擎原样输出，不做任何改写。"""
+
+    __tablename__ = "research_reports"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'completed', 'failed')", name="ck_report_status"
+        ),
+        Index("ix_report_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code: Mapped[str] = mapped_column(String(6), nullable=False)
+    stock_name: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    trade_date: Mapped[date] = mapped_column(Date, nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="running")
+    # 引擎输出的 5 档评级（Buy/Overweight/Hold/Underweight/Sell），未经验证的模型意见
+    rating: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    llm_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    deep_model: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    quick_model: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+
+    state_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    missing_data_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # 给用户看的错误说明；技术细节只进服务端日志
+    error_message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

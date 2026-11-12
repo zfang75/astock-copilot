@@ -1,0 +1,388 @@
+"""数据访问层。UI 和业务代码只通过这里读写数据库。
+
+隔离规则（必须遵守）：
+1. 持仓、自选股、报告的每个函数都要求 ``user_id``，查询一律带
+   ``WHERE user_id = :user_id``。``user_id`` 只能来自服务端的登录会话，
+   不能来自 URL、表单或任何用户输入。
+2. 记录不存在、或存在但属于别人，抛同一个 :class:`NotFound`，提示文字也
+   相同——不暴露「这条记录存在，只是不是你的」。
+3. 用户表的函数不按用户过滤（建号、登录需要），权限检查在 ``auth/service.py``。
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Any, Sequence
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from family_app.database.models import Holding, ResearchReport, User, WatchlistItem
+from family_app.database.types import utcnow
+from family_app.market.codes import normalize_stock_code
+
+_BEIJING = timezone(timedelta(hours=8))
+
+MAX_COST_DECIMALS = 4
+MAX_COST = Decimal("1000000")
+MAX_SHARES = 10_000_000_000
+
+
+class NotFound(LookupError):
+    """记录不存在或不属于当前用户。两种情况故意不区分。"""
+
+    def __init__(self, what: str = "记录"):
+        super().__init__(f"找不到这条{what}。")
+
+
+class Duplicate(ValueError):
+    """违反唯一约束，例如同一只股票重复录入持仓。消息可直接展示给用户。"""
+
+
+class InputError(ValueError):
+    """录入数据不合法。``str(e)`` 是给用户看的中文说明。"""
+
+
+def _require_user_id(user_id: Any) -> int:
+    if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
+        raise ValueError(f"user_id 必须是正整数，收到: {user_id!r}")
+    return user_id
+
+
+def _beijing_today() -> date:
+    return datetime.now(_BEIJING).date()
+
+
+def _first_error(e: ValidationError) -> str:
+    err = e.errors()[0]
+    msg = str(err.get("msg", "输入有误"))
+    # pydantic 自定义校验器的消息形如 "Value error, xxx"
+    return msg.removeprefix("Value error, ")
+
+
+# ---------------------------------------------------------------------------
+# 输入校验
+# ---------------------------------------------------------------------------
+
+
+class HoldingInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, frozen=True)
+
+    code: str
+    name: str = Field(default="", max_length=40)
+    shares: int
+    avg_cost: Decimal
+    buy_date: date | None = None
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        return normalize_stock_code(v)
+
+    @field_validator("shares", mode="before")
+    @classmethod
+    def _shares(cls, v: Any) -> int:
+        if isinstance(v, bool):
+            raise ValueError("持有股数必须是整数。")
+        if isinstance(v, float):
+            if not v.is_integer():
+                raise ValueError("持有股数必须是整数。")
+            v = int(v)
+        if isinstance(v, str):
+            v = v.strip().replace(",", "")
+            if not v.isdigit():
+                raise ValueError("持有股数必须是正整数。")
+            v = int(v)
+        if not isinstance(v, int) or v <= 0:
+            raise ValueError("持有股数必须大于 0。")
+        if v > MAX_SHARES:
+            raise ValueError("持有股数超出合理范围，请检查是否多输了位数。")
+        return v
+
+    @field_validator("avg_cost", mode="before")
+    @classmethod
+    def _cost(cls, v: Any) -> Decimal:
+        if isinstance(v, bool) or v is None or v == "":
+            raise ValueError("请填写平均买入成本。")
+        try:
+            # float 先转 str，避免 Decimal(12.34) 带出二进制误差
+            d = Decimal(str(v).strip().replace(",", ""))
+        except Exception:
+            raise ValueError("平均买入成本必须是数字，例如 12.35。") from None
+        if not d.is_finite() or d <= 0:
+            raise ValueError("平均买入成本必须大于 0。")
+        if d > MAX_COST:
+            raise ValueError("平均买入成本超出合理范围，请检查。")
+        if -d.as_tuple().exponent > MAX_COST_DECIMALS:
+            # 不悄悄四舍五入：成本是用户的真实数据
+            raise ValueError(f"平均买入成本最多保留 {MAX_COST_DECIMALS} 位小数。")
+        return d
+
+    @field_validator("buy_date")
+    @classmethod
+    def _buy_date(cls, v: date | None) -> date | None:
+        if v is not None and v > _beijing_today():
+            raise ValueError("买入日期不能晚于今天（北京时间）。")
+        return v
+
+
+def parse_holding_input(**fields: Any) -> HoldingInput:
+    """把表单字段转成 :class:`HoldingInput`，校验失败抛 :class:`InputError`。"""
+    try:
+        return HoldingInput(**fields)
+    except ValidationError as e:
+        raise InputError(_first_error(e)) from None
+    except ValueError as e:  # InvalidStockCode 等
+        raise InputError(str(e)) from None
+
+
+# ---------------------------------------------------------------------------
+# 用户（不按用户过滤；权限在 auth/service.py）
+# ---------------------------------------------------------------------------
+
+
+def count_users(s: Session) -> int:
+    return s.scalar(select(func.count()).select_from(User)) or 0
+
+
+def get_user(s: Session, user_id: int) -> User | None:
+    return s.get(User, _require_user_id(user_id))
+
+
+def get_user_by_username(s: Session, username: str) -> User | None:
+    return s.scalar(select(User).where(User.username == username))
+
+
+def list_users(s: Session) -> Sequence[User]:
+    return s.scalars(select(User).order_by(User.id)).all()
+
+
+def create_user(
+    s: Session, *, username: str, display_name: str, password_hash: str, is_admin: bool = False
+) -> User:
+    if get_user_by_username(s, username) is not None:
+        raise Duplicate(f"用户名「{username}」已被使用。")
+    user = User(
+        username=username,
+        display_name=display_name,
+        password_hash=password_hash,
+        is_admin=is_admin,
+    )
+    s.add(user)
+    try:
+        s.flush()
+    except IntegrityError:
+        s.rollback()
+        raise Duplicate(f"用户名「{username}」已被使用。") from None
+    return user
+
+
+# ---------------------------------------------------------------------------
+# 持仓
+# ---------------------------------------------------------------------------
+
+
+def list_holdings(s: Session, user_id: int) -> Sequence[Holding]:
+    uid = _require_user_id(user_id)
+    return s.scalars(select(Holding).where(Holding.user_id == uid).order_by(Holding.code)).all()
+
+
+def get_holding(s: Session, user_id: int, holding_id: int) -> Holding:
+    uid = _require_user_id(user_id)
+    h = s.scalar(select(Holding).where(Holding.id == holding_id, Holding.user_id == uid))
+    if h is None:
+        raise NotFound("持仓")
+    return h
+
+
+def _duplicate_holding_message(code: str) -> str:
+    return f"你已经录入过 {code} 的持仓，请直接修改原来那条。"
+
+
+def _check_no_other_holding(s: Session, uid: int, code: str, exclude_id: int | None = None) -> None:
+    # 先查再写：IntegrityError 之后只能整个会话回滚，会连带撤销同一会话里的其它操作。
+    # 数据库唯一约束仍在，作为并发写入时的最后一道防线。
+    q = select(Holding.id).where(Holding.user_id == uid, Holding.code == code)
+    if exclude_id is not None:
+        q = q.where(Holding.id != exclude_id)
+    if s.scalar(q) is not None:
+        raise Duplicate(_duplicate_holding_message(code))
+
+
+def _flush_or_duplicate(s: Session, code: str) -> None:
+    try:
+        s.flush()
+    except IntegrityError:
+        s.rollback()
+        raise Duplicate(_duplicate_holding_message(code)) from None
+
+
+def add_holding(s: Session, user_id: int, data: HoldingInput) -> Holding:
+    uid = _require_user_id(user_id)
+    _check_no_other_holding(s, uid, data.code)
+    h = Holding(
+        user_id=uid,
+        code=data.code,
+        name=data.name,
+        shares=data.shares,
+        avg_cost=data.avg_cost,
+        buy_date=data.buy_date,
+        note=data.note,
+    )
+    s.add(h)
+    _flush_or_duplicate(s, data.code)
+    return h
+
+
+def update_holding(s: Session, user_id: int, holding_id: int, data: HoldingInput) -> Holding:
+    h = get_holding(s, user_id, holding_id)  # 不是自己的直接 NotFound
+    _check_no_other_holding(s, h.user_id, data.code, exclude_id=h.id)
+    h.code = data.code
+    h.name = data.name
+    h.shares = data.shares
+    h.avg_cost = data.avg_cost
+    h.buy_date = data.buy_date
+    h.note = data.note
+    _flush_or_duplicate(s, data.code)
+    return h
+
+
+def delete_holding(s: Session, user_id: int, holding_id: int) -> None:
+    h = get_holding(s, user_id, holding_id)
+    s.delete(h)
+    s.flush()
+
+
+# ---------------------------------------------------------------------------
+# 自选股
+# ---------------------------------------------------------------------------
+
+
+def list_watchlist(s: Session, user_id: int) -> Sequence[WatchlistItem]:
+    uid = _require_user_id(user_id)
+    return s.scalars(
+        select(WatchlistItem).where(WatchlistItem.user_id == uid).order_by(WatchlistItem.created_at)
+    ).all()
+
+
+def add_watch(s: Session, user_id: int, code: str, name: str = "", note: str = "") -> WatchlistItem:
+    uid = _require_user_id(user_id)
+    try:
+        norm = normalize_stock_code(code)
+    except ValueError as e:
+        raise InputError(str(e)) from None
+    if s.scalar(
+        select(WatchlistItem.id).where(WatchlistItem.user_id == uid, WatchlistItem.code == norm)
+    ) is not None:
+        raise Duplicate(f"{norm} 已经在你的自选股里了。")
+    item = WatchlistItem(user_id=uid, code=norm, name=name.strip()[:40], note=note.strip()[:200])
+    s.add(item)
+    try:
+        s.flush()
+    except IntegrityError:
+        s.rollback()
+        raise Duplicate(f"{norm} 已经在你的自选股里了。") from None
+    return item
+
+
+def remove_watch(s: Session, user_id: int, item_id: int) -> None:
+    uid = _require_user_id(user_id)
+    item = s.scalar(
+        select(WatchlistItem).where(WatchlistItem.id == item_id, WatchlistItem.user_id == uid)
+    )
+    if item is None:
+        raise NotFound("自选股")
+    s.delete(item)
+    s.flush()
+
+
+# ---------------------------------------------------------------------------
+# 研究报告
+# ---------------------------------------------------------------------------
+
+
+def create_report(
+    s: Session,
+    user_id: int,
+    *,
+    code: str,
+    trade_date: date,
+    stock_name: str = "",
+    question: str = "",
+    llm_provider: str = "",
+    deep_model: str = "",
+    quick_model: str = "",
+) -> ResearchReport:
+    uid = _require_user_id(user_id)
+    r = ResearchReport(
+        user_id=uid,
+        code=normalize_stock_code(code),
+        stock_name=stock_name[:40],
+        trade_date=trade_date,
+        question=question,
+        status="running",
+        llm_provider=llm_provider,
+        deep_model=deep_model,
+        quick_model=quick_model,
+    )
+    s.add(r)
+    s.flush()
+    return r
+
+
+def get_report(s: Session, user_id: int, report_id: int) -> ResearchReport:
+    uid = _require_user_id(user_id)
+    r = s.scalar(
+        select(ResearchReport).where(ResearchReport.id == report_id, ResearchReport.user_id == uid)
+    )
+    if r is None:
+        raise NotFound("研究报告")
+    return r
+
+
+def list_reports(s: Session, user_id: int, limit: int = 50) -> Sequence[ResearchReport]:
+    uid = _require_user_id(user_id)
+    return s.scalars(
+        select(ResearchReport)
+        .where(ResearchReport.user_id == uid)
+        .order_by(ResearchReport.created_at.desc(), ResearchReport.id.desc())
+        .limit(limit)
+    ).all()
+
+
+def complete_report(
+    s: Session,
+    user_id: int,
+    report_id: int,
+    *,
+    state: dict[str, Any],
+    rating: str | None,
+    missing_data_count: int = 0,
+) -> ResearchReport:
+    r = get_report(s, user_id, report_id)
+    # ensure_ascii=False：中文原样保存，便于排查；内容不做任何改写
+    r.state_json = json.dumps(state, ensure_ascii=False, default=str)
+    r.rating = rating
+    r.missing_data_count = missing_data_count
+    r.status = "completed"
+    r.completed_at = utcnow()
+    s.flush()
+    return r
+
+
+def fail_report(s: Session, user_id: int, report_id: int, *, error_message: str) -> ResearchReport:
+    r = get_report(s, user_id, report_id)
+    r.status = "failed"
+    r.error_message = error_message
+    r.completed_at = utcnow()
+    s.flush()
+    return r
+
+
+def report_state(r: ResearchReport) -> dict[str, Any] | None:
+    return None if r.state_json is None else json.loads(r.state_json)
