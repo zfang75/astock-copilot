@@ -6,7 +6,7 @@ import streamlit as st
 
 from family_app.auth.service import AuthError
 from family_app.ui import services as svc
-from family_app.ui.components import SITE_DISCLAIMER
+from family_app.ui.components import SITE_DISCLAIMER, client_source
 
 INIT_ADMIN_COMMAND = "python -m family_app.auth.cli init-admin"
 
@@ -32,7 +32,7 @@ def render() -> None:
         ok = st.form_submit_button("登录", type="primary", width="stretch")
     if ok:
         try:
-            user = auth.authenticate(username, password)
+            user = auth.authenticate(username, password, source=client_source())
         except AuthError as e:
             st.error(str(e))
         else:

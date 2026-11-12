@@ -42,8 +42,9 @@ def normalize_stock_code(raw: str) -> str:
         raise InvalidStockCode("请输入股票代码，例如 600519。")
 
     code = _strip_market(str(raw))
-    if not re.fullmatch(r"\d{6}", code):
-        if re.fullmatch(r"\d{4,5}", code) or str(raw).strip().upper().endswith(".HK"):
+    # 只认 ASCII 数字：\d 会匹配全角「６」、阿拉伯-印度数字等，存进库后既取不到价格也躲过查重
+    if not re.fullmatch(r"[0-9]{6}", code):
+        if re.fullmatch(r"[0-9]{4,5}", code) or str(raw).strip().upper().endswith(".HK"):
             raise InvalidStockCode(f"「{raw}」看起来是港股代码，本平台只支持沪深 A 股。")
         if re.search(r"[A-Z]", code):
             raise InvalidStockCode(f"「{raw}」不是 A 股代码。A 股代码是 6 位数字，例如 600519。")

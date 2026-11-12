@@ -9,7 +9,8 @@ from family_app.database.models import ResearchReport
 from family_app.research.followup import REPORT_SECTIONS, _get, ask_about_report
 from family_app.research.runner import RATING_DISCLAIMER, friendly_error
 from family_app.ui import services as svc
-from family_app.ui.components import SITE_DISCLAIMER, bj_time, rating_text, status_badge
+from family_app import quotas
+from family_app.ui.components import SITE_DISCLAIMER, bj_time, rating_text, safe_markdown, status_badge
 
 AI_NOTE = "以下内容由多智能体 AI 根据公开数据自动生成，可能有错误或遗漏，请结合其它信息自行判断。"
 
@@ -101,14 +102,28 @@ def _questions(user_id: int, report: ResearchReport, stored: dict) -> None:
         with st.chat_message("user"):
             st.markdown(q.question)
         with st.chat_message("assistant"):
-            st.markdown(q.answer)
+            st.markdown(safe_markdown(q.answer))
 
     with st.form(key=f"ask_{report.id}", clear_on_submit=True):
-        question = st.text_input("对这份报告提问", placeholder="例如：这家公司的主要风险是什么？现金流怎么样？")
+        question = st.text_input(
+            "对这份报告提问",
+            placeholder="例如：这家公司的主要风险是什么？现金流怎么样？",
+            max_chars=repo.MAX_QUESTION_LENGTH,
+        )
         asked = st.form_submit_button("提问")
+    used, limit = quotas.usage_today(s.db, user_id, "question")
+    st.caption(f"今天已追问 {used}/{limit} 次。")
     if asked:
         if not question.strip():
             st.warning("请先输入问题。")
+            return
+        if len(question.strip()) > repo.MAX_QUESTION_LENGTH:
+            st.error(f"问题不能超过 {repo.MAX_QUESTION_LENGTH} 个字。")
+            return
+        try:
+            quotas.consume(s.db, user_id, "question")
+        except quotas.QuotaExceeded as e:
+            st.error(str(e))
             return
         with st.spinner("AI 正在阅读报告并回答……"):
             try:
@@ -162,13 +177,13 @@ def render_report(user_id: int, report_id: int) -> None:
                 text = _get(engine, key).strip()
                 if text:
                     st.markdown(f"#### {title}")
-                    st.markdown(text)
+                    st.markdown(safe_markdown(text))
                     shown = True
             if not shown:
                 st.write("这部分没有生成内容。")
     with tabs[-2]:
         quality = (meta.get("data_quality_summary") or _get(engine, "data_quality_summary")).strip()
-        st.markdown(quality or "没有质量检查记录。")
+        st.markdown(safe_markdown(quality) or "没有质量检查记录。")
         st.markdown("#### 数据来源")
         for line in DATA_SOURCES:
             st.markdown(f"- {line}")

@@ -7,8 +7,8 @@
 - ``--client.showErrorDetails none``：任何情况下都不向浏览器显示异常与堆栈
 - ``--browser.gatherUsageStats false``：不向 Streamlit 发送使用统计
 
-端口默认 8502，可用环境变量 ``FAMILY_PORT`` 修改；其余参数原样透传，例如
-``python -m family_app --server.address 0.0.0.0``。
+默认只监听本机 127.0.0.1。端口默认 8502，可用环境变量 ``FAMILY_PORT`` 修改；其余参数
+原样透传并覆盖默认值，例如 ``python -m family_app --server.address 0.0.0.0``。
 """
 
 from __future__ import annotations
@@ -26,6 +26,9 @@ def build_command(argv: list[str] | None = None) -> list[str]:
     return [
         sys.executable, "-m", "streamlit", "run", str(APP),
         "--server.port", port,
+        # 默认只监听本机：直接运行时是明文 HTTP，不应暴露给局域网 / 公网。
+        # 容器里由 Dockerfile 传入 --server.address 0.0.0.0（放在后面，后者生效）
+        "--server.address", "127.0.0.1",
         "--client.toolbarMode", "minimal",
         "--client.showErrorDetails", "none",
         "--browser.gatherUsageStats", "false",

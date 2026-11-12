@@ -12,7 +12,8 @@ from family_app.research.runner import friendly_error
 from family_app.risk import explain
 from family_app.risk.settings import DEFAULTS, LIMITS, InvalidRiskSettings, build_settings
 from family_app.ui import services as svc
-from family_app.ui.components import bj_time, safe_page
+from family_app import quotas
+from family_app.ui.components import bj_time, safe_markdown, safe_page
 
 
 def _pct_value(d) -> float:
@@ -70,9 +71,14 @@ def _ai_explain(user_id: int, summary, report, as_of) -> None:
     # 生成完再渲染时指纹早已对不上，解释就再也显示不出来。改为保存最近一次结果并注明时间。
     saved = st.session_state.get(AI_KEY)
     if saved:
-        st.markdown(saved["text"])
+        st.markdown(safe_markdown(saved["text"]))
         st.caption(f"这段解释基于 {bj_time(saved['as_of'], '%m-%d %H:%M')} 的持仓数据生成。价格变化较大时可以重新生成。")
     if st.button("重新生成" if saved else "让 AI 用通俗的话解释"):
+        try:
+            quotas.consume(svc.services().db, user_id, "risk_explain")
+        except quotas.QuotaExceeded as e:
+            st.error(str(e))
+            return
         with st.spinner("AI 正在整理……"):
             try:
                 text = explain_risk_with_ai(svc.services().llm, summary, report)

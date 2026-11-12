@@ -354,3 +354,110 @@ def test_cli_full_flow(cli, tmp_path):
 def test_cli_password_confirmation_mismatch_reprompts(cli):
     r = cli(["init-admin"], input="dad\n爸爸\nfamily-admin-2026\ntypo-pass-2026\nfamily-admin-2026\nfamily-admin-2026\n")
     assert r.exit_code == 0, r.output
+
+
+# ---------------------------------------------------------------------------
+# 安全审查发现的问题（上线前修复）
+# ---------------------------------------------------------------------------
+
+
+def test_parallel_wrong_passwords_still_lock_account(svc, admin, db, monkeypatch):
+    """审查复现：20 个并发错误密码只记了 1 次失败、没有锁定。计数必须是原子的。"""
+    import threading
+    import time as _time
+
+    from family_app.auth import service as auth_service
+
+    # 生产参数下每次校验几十毫秒；测试用的轻量哈希太快，线程几乎不重叠，测不出竞争。
+    # 人为放慢校验，保证并发请求真的同时读到旧计数。
+    real = auth_service.verify_password
+    monkeypatch.setattr(auth_service, "verify_password", lambda *a, **k: (_time.sleep(0.03), real(*a, **k))[1])
+    barrier = threading.Barrier(20)
+
+    def attempt():
+        barrier.wait()
+        try:
+            svc.authenticate("dad", "wrong-guess")
+        except AuthError:
+            pass
+
+    threads = [threading.Thread(target=attempt) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    with db.session() as s:
+        assert repo.get_user_by_username(s, "dad").locked_until is not None
+    with pytest.raises(AuthError, match="分钟后再试"):
+        svc.authenticate("dad", ADMIN_PW)
+
+
+def test_password_checks_are_concurrency_limited(svc, admin, monkeypatch):
+    import threading
+    import time as _time
+
+    from family_app.auth import service as auth_service
+
+    active, peak, lock = [0], [0], threading.Lock()
+    real = auth_service.verify_password
+
+    def slow_verify(*a, **k):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        _time.sleep(0.05)
+        with lock:
+            active[0] -= 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(auth_service, "verify_password", slow_verify)
+    threads = [threading.Thread(target=lambda: _swallow(svc, "nobody", "x" * 8)) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert 1 <= peak[0] <= auth_service.LOGIN_CONCURRENCY
+
+
+def _swallow(svc, u, p):
+    try:
+        svc.authenticate(u, p)
+    except AuthError:
+        pass
+
+
+def test_unknown_username_locks_with_identical_messages(svc, admin):
+    """锁定提示不能用来探测用户名是否存在：不存在的用户名也会按同样规则锁定。"""
+    def messages(username):
+        out = []
+        for _ in range(MAX_FAILED_LOGINS + 1):
+            with pytest.raises(AuthError) as e:
+                svc.authenticate(username, "wrong-guess")
+            out.append(str(e.value))
+        return out
+
+    real, ghost = messages("dad"), messages("ghost_user")
+    assert real == ghost
+    assert real[MAX_FAILED_LOGINS - 1].startswith("密码输错次数过多，账户已锁定")
+    assert "分钟后再试" in real[-1]
+
+
+def test_source_throttle(svc, admin, clock):
+    from family_app.auth.service import MAX_FAILURES_PER_SOURCE
+
+    for i in range(MAX_FAILURES_PER_SOURCE):
+        with pytest.raises(AuthError):
+            svc.authenticate(f"user{i:03d}", "wrong-guess", source="203.0.113.9")
+    # 来源被封后，连正确密码也先拒绝（不暴露账户状态）；其它来源不受影响
+    with pytest.raises(AuthError, match="尝试登录的次数太多"):
+        svc.authenticate("dad", ADMIN_PW, source="203.0.113.9")
+    assert svc.authenticate("dad", ADMIN_PW, source="198.51.100.7").username == "dad"
+    clock.advance(minutes=LOCK_MINUTES, seconds=1)
+    assert svc.authenticate("dad", ADMIN_PW, source="203.0.113.9").username == "dad"
+
+
+def test_successful_logins_do_not_count_against_source(svc, admin):
+    from family_app.auth.service import MAX_FAILURES_PER_SOURCE
+
+    for _ in range(MAX_FAILURES_PER_SOURCE + 5):
+        svc.authenticate("dad", ADMIN_PW, source="192.0.2.1")

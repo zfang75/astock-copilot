@@ -220,3 +220,8 @@ __marimo__/
 
 # Family A-Share Copilot：本地数据库、每用户研究结果等真实用户数据，绝不提交
 family_data/
+
+# .env 的各种变体（.env.local、.env.prod 等）也可能含密钥；模板文件除外
+.env.*
+!.env.example
+!.env.enterprise.example

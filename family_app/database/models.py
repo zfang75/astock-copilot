@@ -167,3 +167,15 @@ class ReportQuestion(Base):
     answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
     model: Mapped[str] = mapped_column(String(80), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class UsageEvent(Base):
+    """会花钱的操作（研究、追问、AI 解释）的使用记录，用于每日上限。"""
+
+    __tablename__ = "usage_events"
+    __table_args__ = (Index("ix_usage_user_kind_time", "user_id", "kind", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)

@@ -12,6 +12,7 @@ def test_command_carries_safety_flags(monkeypatch):
     pairs = dict(zip(cmd[5::2], cmd[6::2]))
     assert pairs == {
         "--server.port": "8502",
+        "--server.address": "127.0.0.1",
         "--client.toolbarMode": "minimal",
         "--client.showErrorDetails": "none",
         "--browser.gatherUsageStats": "false",

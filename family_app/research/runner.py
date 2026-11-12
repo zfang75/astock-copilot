@@ -179,6 +179,13 @@ class ResearchRunner:
     def _submit_reserved(self, user_id: int, code: str, question: str, trade_date: date | None) -> ResearchJob:
         from web.progress import ProgressTracker
 
+        from family_app import quotas
+
+        try:
+            quotas.consume(self.db, user_id, "research")
+        except quotas.QuotaExceeded as e:
+            raise ResearchError(str(e)) from None
+
         now = self.clock()
         # 默认按北京日期研究「今天」：原版 Web 用主机本地日期，海外晚上会误判成复盘历史
         trade_date = trade_date or now.date()
@@ -272,7 +279,10 @@ class ResearchRunner:
                 with self._lock:
                     job = self._jobs.get(rid)
                 if job is not None and job.status == "queued":
-                    self.run_job(job)
+                    if self._user_active(job.user_id):
+                        self.run_job(job)
+                    else:
+                        self._cancel(job, "账户已停用，这次研究已取消。")
             except Exception:  # 兜底：worker 线程不能死
                 logger.exception("研究 worker 未处理的异常（报告 #%s）", rid)
             finally:
@@ -362,6 +372,20 @@ class ResearchRunner:
         with self._lock:
             job.status = "completed"
         tracker.mark_complete(stored, rating)
+
+    def _user_active(self, user_id: int) -> bool:
+        # 排队期间账户可能被停用：执行前再核验一次，停用的不再调用模型（不再计费）
+        with self.db.session() as s:
+            user = repo.get_user(s, user_id)
+            return user is not None and user.is_active
+
+    def _cancel(self, job: ResearchJob, message: str) -> None:
+        with self.db.session() as s:
+            repo.fail_report(s, job.user_id, job.report_id, error_message=message)
+        with self._lock:
+            job.status = "failed"
+            job.error = message
+        job.tracker.mark_error(message)
 
     def _prune_finished(self) -> None:
         """内存里只保留最近的已结束任务（报告本身在数据库里，不受影响）。调用方持锁。"""

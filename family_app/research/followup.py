@@ -102,9 +102,14 @@ def build_report_context(stored: dict) -> str:
 
 
 def ask_about_report(invoke: LLMInvoke, stored: dict, question: str) -> str:
+    from family_app.database.repositories import MAX_QUESTION_LENGTH
+
     question = (question or "").strip()
     if not question:
         raise ValueError("问题不能为空")
+    # 必须在调用模型之前检查：入库时再检查，费用已经产生了
+    if len(question) > MAX_QUESTION_LENGTH:
+        raise ValueError(f"问题不能超过 {MAX_QUESTION_LENGTH} 个字。")
     messages = [
         ("system", REPORT_SYSTEM_PROMPT),
         ("human", f"# 研究报告\n\n{build_report_context(stored)}\n\n# 家人的问题\n\n{question}"),

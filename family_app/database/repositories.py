@@ -26,6 +26,7 @@ from family_app.database.models import (
     ReportQuestion,
     ResearchReport,
     RiskSettingsRow,
+    UsageEvent,
     User,
     WatchlistItem,
 )
@@ -480,3 +481,23 @@ def mark_interrupted_reports(s: Session) -> int:
         r.completed_at = utcnow()
     s.flush()
     return len(rows)
+
+
+# ---------------------------------------------------------------------------
+# 用量记录（每日上限）
+# ---------------------------------------------------------------------------
+
+
+def count_usage_since(s: Session, user_id: int, kind: str, since: datetime) -> int:
+    uid = _require_user_id(user_id)
+    return s.scalar(
+        select(func.count())
+        .select_from(UsageEvent)
+        .where(UsageEvent.user_id == uid, UsageEvent.kind == kind, UsageEvent.created_at >= since)
+    ) or 0
+
+
+def record_usage(s: Session, user_id: int, kind: str, at: datetime | None = None) -> None:
+    uid = _require_user_id(user_id)
+    s.add(UsageEvent(user_id=uid, kind=kind, created_at=at or utcnow()))
+    s.flush()
