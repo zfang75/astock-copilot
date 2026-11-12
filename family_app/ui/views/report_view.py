@@ -1,0 +1,185 @@
+"""研究报告展示：股票研究页与历史报告页共用。"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from family_app.database import repositories as repo
+from family_app.database.models import ResearchReport
+from family_app.research.followup import REPORT_SECTIONS, _get, ask_about_report
+from family_app.research.runner import RATING_DISCLAIMER, friendly_error
+from family_app.ui import services as svc
+from family_app.ui.components import SITE_DISCLAIMER, bj_time, rating_text, status_badge
+
+AI_NOTE = "以下内容由多智能体 AI 根据公开数据自动生成，可能有错误或遗漏，请结合其它信息自行判断。"
+
+DATA_SOURCES = (
+    "行情：腾讯财经实时报价，取不到时用新浪财经日K收盘价",
+    "K 线与技术指标：通达信（mootdx），不可用时用新浪财经",
+    "财务报表：新浪财经（按已公布日期截断，不使用分析日之后才公布的财报）",
+    "估值与市值：腾讯财经；一致预期：同花顺",
+    "新闻：东方财富个股新闻、财联社快讯",
+    "资金流、龙虎榜、限售解禁、板块：东方财富",
+)
+
+# (标签页, 若干 (state 字段, 小标题))
+TABS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    ("综合结论", (("final_trade_decision", "最终研究结论"), ("investment_plan", "研究经理的判断"))),
+    ("基本面", (("fundamentals_report", "基本面与财务"),)),
+    ("技术面", (("market_report", "技术面分析"),)),
+    ("新闻与政策", (("news_report", "新闻舆情"), ("policy_report", "政策分析"), ("sentiment_report", "市场情绪"))),
+    ("多空观点", (("investment_debate_state.bull_history", "看多理由"), ("investment_debate_state.bear_history", "看空理由"))),
+    ("风险评估", (
+        ("risk_debate_state.judge_decision", "风控结论"),
+        ("lockup_report", "限售解禁与减持"),
+        ("hot_money_report", "游资与资金面"),
+        ("trader_investment_decision", "交易员视角（仅供参考）"),
+    )),
+)
+
+
+def _header(report: ResearchReport, meta: dict) -> None:
+    name = report.stock_name or meta.get("stock_name") or ""
+    st.subheader(f"{name}（{report.code}）" if name else report.code)
+    st.caption(
+        f"分析日期 {report.trade_date.isoformat()} · 生成于 {bj_time(report.completed_at or report.created_at)}（北京时间）"
+        f" · 模型 {report.deep_model} / {report.quick_model}"
+    )
+    q = meta.get("quote") or {}
+    if q.get("price"):
+        st.markdown(
+            f"**研究开始时的行情**：{q['price']} 元　{status_badge(q.get('status', ''), q.get('status_label', ''))}"
+            f"　行情时间 {q.get('quote_time') or '未知'}　来源 {q.get('source') or '未知'}"
+        )
+        if q.get("note"):
+            st.caption(q["note"])
+    else:
+        st.markdown("**研究开始时的行情**：暂时没有取到")
+
+
+def _rating(report: ResearchReport) -> None:
+    st.info(f"**模型研究意见：{rating_text(report.rating)}**\n\n{RATING_DISCLAIMER}")
+
+
+def _missing_data(engine: dict) -> None:
+    tasks = [t for t in engine.get("missing_data_tasks") or [] if isinstance(t, dict) and t.get("status") == "active"]
+    if not tasks:
+        return
+    items = "、".join(sorted({f"{t.get('stage_label', '')}·{t.get('tool_label', '')}" for t in tasks}))
+    st.warning(f"这次研究有 {len(tasks)} 项数据没有取到（{items}），相关章节的结论依据不完整。")
+
+
+def to_markdown(report: ResearchReport, stored: dict) -> str:
+    engine, meta = stored.get("engine") or {}, stored.get("meta") or {}
+    q = meta.get("quote") or {}
+    name = report.stock_name or meta.get("stock_name") or ""
+    lines = [
+        f"# {name}（{report.code}）研究报告",
+        "",
+        f"- 分析日期：{report.trade_date.isoformat()}",
+        f"- 生成时间：{bj_time(report.completed_at or report.created_at)}（北京时间）",
+        f"- 研究开始时的行情：{q.get('price') or '未取到'} 元（{q.get('status_label', '')}，"
+        f"行情时间 {q.get('quote_time') or '未知'}，来源 {q.get('source') or '未知'}）",
+        f"- 模型研究意见：{rating_text(report.rating)}",
+        "",
+        f"> {RATING_DISCLAIMER}",
+        f"> {SITE_DISCLAIMER}",
+        "",
+    ]
+    for key, title in REPORT_SECTIONS:
+        text = _get(engine, key).strip()
+        if text:
+            lines += [f"## {title}", "", text, ""]
+    return "\n".join(lines)
+
+
+def _questions(user_id: int, report: ResearchReport, stored: dict) -> None:
+    s = svc.services()
+    with s.db.session() as sess:
+        questions = repo.list_questions(sess, user_id, report.id)
+    for q in questions:
+        with st.chat_message("user"):
+            st.markdown(q.question)
+        with st.chat_message("assistant"):
+            st.markdown(q.answer)
+
+    with st.form(key=f"ask_{report.id}", clear_on_submit=True):
+        question = st.text_input("对这份报告提问", placeholder="例如：这家公司的主要风险是什么？现金流怎么样？")
+        asked = st.form_submit_button("提问")
+    if asked:
+        if not question.strip():
+            st.warning("请先输入问题。")
+            return
+        with st.spinner("AI 正在阅读报告并回答……"):
+            try:
+                answer = ask_about_report(s.llm, stored, question)
+            except Exception as exc:
+                st.error(friendly_error(exc))
+                return
+        try:
+            with s.db.session() as sess:
+                repo.add_question(sess, user_id, report.id, question=question, answer=answer, model=s.models.quick_model)
+        except repo.InputError as e:
+            st.error(str(e))
+            return
+        st.rerun()
+
+
+def render_report(user_id: int, report_id: int) -> None:
+    """展示本人的一份报告。不是本人的报告会显示「找不到」。"""
+    s = svc.services()
+    try:
+        with s.db.session() as sess:
+            report = repo.get_report(sess, user_id, report_id)
+            stored = repo.report_state(report) or {}
+    except repo.NotFound as e:
+        st.error(str(e))
+        return
+
+    meta = stored.get("meta") or {}
+    _header(report, meta)
+
+    if report.status == "failed":
+        st.error(f"这次研究没有完成：{report.error_message}")
+        return
+    if report.status == "running":
+        st.info("这份研究还在进行中。")
+        return
+
+    engine = stored.get("engine") or {}
+    _rating(report)
+    _missing_data(engine)
+    if report.question:
+        st.caption(f"研究时提出的问题：{report.question}（回答见「追问」）")
+
+    tab_names = [t for t, _ in TABS] + ["数据质量", "追问"]
+    tabs = st.tabs(tab_names)
+    for tab, (_, sections) in zip(tabs, TABS):
+        with tab:
+            st.caption(AI_NOTE)
+            shown = False
+            for key, title in sections:
+                text = _get(engine, key).strip()
+                if text:
+                    st.markdown(f"#### {title}")
+                    st.markdown(text)
+                    shown = True
+            if not shown:
+                st.write("这部分没有生成内容。")
+    with tabs[-2]:
+        quality = (meta.get("data_quality_summary") or _get(engine, "data_quality_summary")).strip()
+        st.markdown(quality or "没有质量检查记录。")
+        st.markdown("#### 数据来源")
+        for line in DATA_SOURCES:
+            st.markdown(f"- {line}")
+        st.caption("各章节引用的具体数据，以章节正文中注明的来源和时间为准。")
+    with tabs[-1]:
+        _questions(user_id, report, stored)
+
+    st.download_button(
+        "下载报告（Markdown）",
+        data=to_markdown(report, stored).encode("utf-8"),
+        file_name=f"{report.code}_{report.trade_date.isoformat()}_研究报告.md",
+        mime="text/markdown",
+        key=f"dl_{report.id}",
+    )

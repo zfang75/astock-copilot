@@ -175,6 +175,7 @@ def test_research_completes_and_stores_engine_output_verbatim(env):
     assert meta["models"] == {"provider": "openai", "deep": "gpt-5.4", "quick": "gpt-5.4-mini"}
     assert meta["rating_disclaimer"] == RATING_DISCLAIMER and "未经充分验证" in RATING_DISCLAIMER
     assert {"started_at", "finished_at", "stats"} <= set(meta)
+    assert meta["data_quality_summary"] == "数据基本完整"
 
     assert job.status == "completed" and job.tracker.is_complete
     assert job.tracker.completed_stages[0] == "market"  # 第一块只有技术面

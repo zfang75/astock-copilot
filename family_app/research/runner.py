@@ -310,6 +310,8 @@ class ResearchRunner:
                     raise RuntimeError("引擎没有返回最终决策")
                 rating = graph.finalize_graph_run(job.code, trade_date, last)
                 engine_state = graph.log_states_dict[trade_date]
+                # 原项目落盘的状态不含质量门控结论（见 TradingAgentsGraph._log_state），单独保留
+                quality = last.get("data_quality_summary") or ""
             finally:
                 graph.close_graph_run()
         except Exception as exc:
@@ -331,6 +333,7 @@ class ResearchRunner:
                 "finished_at": utcnow().isoformat(),
                 "stats": stats.get_stats(),
                 "rating": rating,
+                "data_quality_summary": quality,
             }
         )
         stored = {"engine": engine_state, "meta": meta}

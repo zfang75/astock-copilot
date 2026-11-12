@@ -6,6 +6,19 @@
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "streamlit", "run", "web/app.py", "--server.headless", "true", "--server.port", "8501"],
       "port": 8501
+    },
+    {
+      "name": "family",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "streamlit", "run", "family_app/ui/app.py", "--server.headless", "true", "--server.port", "8502"],
+      "port": 8502
+    },
+    {
+      "name": "family-demo",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "streamlit", "run", "family_app/ui/app.py", "--server.headless", "true", "--server.port", "8503"],
+      "port": 8503,
+      "env": {"FAMILY_DATA_DIR": "C:/Users/51394/AppData/Local/Temp/claude_demo/fam"}
     }
   ]
 }
