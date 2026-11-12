@@ -224,6 +224,8 @@ _PASSTHROUGH_KWARGS = (
     "timeout", "max_retries", "reasoning_effort", "max_tokens",
     "api_key", "callbacks", "http_client", "http_async_client",
     "stream_usage",
+    # 厂商专有的请求字段（例如 DeepSeek 的 {"thinking": {"type": "disabled"}}），原样放进请求体
+    "extra_body",
 )
 
 # Provider base URLs and API key env vars

@@ -33,6 +33,9 @@ class ModelChoice:
     deep_model: str
     quick_model: str
     backend_url: str | None
+    # DeepSeek 思考模式按档设置："enabled" / "disabled" / None（沿用 DeepSeek 默认：开启）
+    quick_thinking: str | None = None
+    deep_thinking: str | None = None
 
 
 def load_model_choice(env: Mapping[str, str] | None = None) -> ModelChoice:
@@ -41,11 +44,21 @@ def load_model_choice(env: Mapping[str, str] | None = None) -> ModelChoice:
     def get(name: str, default: str) -> str:
         return (env.get(name) or "").strip() or default
 
+    def thinking(name: str) -> str | None:
+        value = (env.get(name) or "").strip().lower()
+        if not value:
+            return None
+        if value not in ("enabled", "disabled"):
+            raise ValueError(f"{name} 只能是 enabled 或 disabled，收到 {value!r}")
+        return value
+
     return ModelChoice(
         provider=get("FAMILY_LLM_PROVIDER", DEFAULT_PROVIDER).lower(),
         deep_model=get("FAMILY_DEEP_MODEL", DEFAULT_DEEP_MODEL),
         quick_model=get("FAMILY_QUICK_MODEL", DEFAULT_QUICK_MODEL),
         backend_url=(env.get("BACKEND_URL") or "").strip() or None,
+        quick_thinking=thinking("FAMILY_DEEPSEEK_QUICK_THINKING"),
+        deep_thinking=thinking("FAMILY_DEEPSEEK_DEEP_THINKING"),
     )
 
 
@@ -61,6 +74,9 @@ def build_engine_config(settings: FamilySettings, user_id: int, models: ModelCho
             "deep_think_llm": models.deep_model,
             "quick_think_llm": models.quick_model,
             "backend_url": models.backend_url,
+            # 只在 provider 为 deepseek 时生效（TradingAgentsGraph._deepseek_thinking_kwargs）
+            "deepseek_quick_thinking": models.quick_thinking,
+            "deepseek_deep_thinking": models.deep_thinking,
             # 与原版 Web（web/app.py 的 _build_config）相同的数据源
             "data_vendors": {
                 "core_stock_apis": "a_stock",

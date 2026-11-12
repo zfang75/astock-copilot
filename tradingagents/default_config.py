@@ -13,6 +13,10 @@ DEFAULT_CONFIG = {
     "memory_log_max_entries": None,
     # LLM settings
     "llm_provider": "openai",
+    # DeepSeek 思考模式按档设置（"enabled" / "disabled"）；None = 沿用 DeepSeek 默认（开启）。
+    # 只在 llm_provider == "deepseek" 时生效，见 TradingAgentsGraph._deepseek_thinking_kwargs。
+    "deepseek_quick_thinking": None,
+    "deepseek_deep_thinking": None,
     "deep_think_llm": "gpt-5.4",
     "quick_think_llm": "gpt-5.4-mini",
     # When None, each provider's client falls back to its own default endpoint

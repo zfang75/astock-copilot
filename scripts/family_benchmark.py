@@ -147,7 +147,7 @@ class WarningCounter(logging.Handler):
 # ---------------------------------------------------------------------------
 
 
-def probe(provider: str, models: list[str], base_url: str | None) -> list[dict]:
+def probe(provider: str, models: list[str], base_url: str | None, thinking: str | None = None) -> list[dict]:
     from langchain_core.tools import tool
 
     from tradingagents.agents.schemas import PortfolioDecision, render_pm_decision
@@ -166,7 +166,9 @@ def probe(provider: str, models: list[str], base_url: str | None) -> list[dict]:
     for model in models:
         row: dict[str, Any] = {"model": model}
         try:
-            llm = create_llm_client(provider, model, base_url).get_llm()
+            extra = {"extra_body": {"thinking": {"type": thinking}}} if thinking else {}
+            llm = create_llm_client(provider, model, base_url, **extra).get_llm()
+            row["thinking"] = thinking or "默认"
         except Exception as e:
             row["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             results.append(row)
@@ -304,7 +306,8 @@ def deepseek_balance() -> dict | None:
         return None
 
 
-def research(provider: str, quick: str, deep: str, code: str, base_url: str | None, label: str) -> dict:
+def research(provider: str, quick: str, deep: str, code: str, base_url: str | None, label: str,
+             quick_thinking: str | None = None, deep_thinking: str | None = None) -> dict:
     from family_app.database import repositories as repo
     from family_app.database.session import Database
     from family_app.research.config import ModelChoice
@@ -325,7 +328,8 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
 
     os.environ["FAMILY_DAILY_RESEARCH_LIMIT"] = "100"
     runner = ResearchRunner(
-        db, settings, models=ModelChoice(provider, deep, quick, base_url), start_worker=False,
+        db, settings, models=ModelChoice(provider, deep, quick, base_url, quick_thinking, deep_thinking),
+        start_worker=False,
         engine_factory=lambda cfg, cb: default_engine_factory(cfg, list(cb) + [usage]),
     )
     balance_before = deepseek_balance() if provider == "deepseek" else None
@@ -341,6 +345,8 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
     engine = stored.get("engine") or {}
     out: dict[str, Any] = {
         "label": label, "provider": provider, "quick_model": quick, "deep_model": deep, "code": code,
+        "quick_thinking": quick_thinking or "默认", "deep_thinking": deep_thinking or "默认",
+        "skip_mootdx": os.environ.get("FAMILY_SKIP_MOOTDX") == "1",
         "started_utc": started.isoformat(), "seconds": seconds, "status": r.status,
         "error": r.error_message, "rating": r.rating,
         "rating_reparsed": parse_rating(engine.get("final_trade_decision", "")) if engine else None,
@@ -416,6 +422,7 @@ def main(argv: list[str] | None = None) -> int:
     p1 = sub.add_parser("probe")
     p1.add_argument("--provider", required=True)
     p1.add_argument("--models", required=True)
+    p1.add_argument("--thinking", choices=["enabled", "disabled"], default=None)
     p3 = sub.add_parser("sources")
     p3.add_argument("--code", default="600519")
     p3.add_argument("--out", default=str(Path(tempfile.gettempdir()) / "family-bench-results"))
@@ -425,6 +432,9 @@ def main(argv: list[str] | None = None) -> int:
     p2.add_argument("--deep", required=True)
     p2.add_argument("--code", default="600519")
     p2.add_argument("--label", default="")
+    p2.add_argument("--quick-thinking", choices=["enabled", "disabled"], default=None)
+    p2.add_argument("--deep-thinking", choices=["enabled", "disabled"], default=None)
+    p2.add_argument("--skip-mootdx", action="store_true", help="跳过通达信探测（等同 FAMILY_SKIP_MOOTDX=1）")
     for p in (p1, p2):
         p.add_argument("--base-url", default=os.environ.get("BACKEND_URL") or None)
         p.add_argument("--out", default=str(Path(tempfile.gettempdir()) / "family-bench-results"))
@@ -438,9 +448,12 @@ def main(argv: list[str] | None = None) -> int:
         args.provider = "network"
     elif args.mode == "probe":
         result = {"mode": "probe", "provider": args.provider,
-                  "results": probe(args.provider, args.models.split(","), args.base_url)}
+                  "results": probe(args.provider, args.models.split(","), args.base_url, args.thinking)}
     else:
-        result = {"mode": "research", **research(args.provider, args.quick, args.deep, args.code, args.base_url, args.label)}
+        if args.skip_mootdx:
+            os.environ["FAMILY_SKIP_MOOTDX"] = "1"
+        result = {"mode": "research", **research(args.provider, args.quick, args.deep, args.code, args.base_url,
+                                                 args.label, args.quick_thinking, args.deep_thinking)}
     path = out_dir / f"{args.mode}-{args.provider}-{stamp}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))

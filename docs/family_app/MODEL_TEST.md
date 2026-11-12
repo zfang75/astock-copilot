@@ -1,6 +1,6 @@
 # 家投研 AI · 模型兼容性与实测记录
 
-> 更新：2026-11-12。**DeepSeek 已完成真实实测**（第 5 节）。Qwen 尚未测试：`.env` 里没有 `DASHSCOPE_API_KEY`。
+> 更新：2026-11-12。**DeepSeek 已完成真实实测**（第 5 节），**提速配置实测见第 6 节**。Qwen 尚未测试：`.env` 里没有 `DASHSCOPE_API_KEY`。
 > 实测在本机（芝加哥网络）的 Docker 容器里进行，网站容器同样的 2 GB 内存上限生效。
 
 ## 1. 代码层面的兼容性审查（已完成）
@@ -78,6 +78,7 @@ $B probe --provider qwen --models qwen-flash,qwen-plus
 # 600519 完整研究
 $B research --provider deepseek --quick deepseek-v4-flash --deep deepseek-v4-flash --label 快速 --out /data/bench
 $B research --provider deepseek --quick deepseek-v4-flash --deep deepseek-v4-pro   --label 深度 --out /data/bench
+$B research --provider deepseek --quick deepseek-flash --deep deepseek-v4-pro --quick-thinking disabled --skip-mootdx --label 提速 --out /data/bench
 $B research --provider qwen     --quick qwen-flash        --deep qwen-plus         --label 备用 --out /data/bench
 ```
 
@@ -108,6 +109,7 @@ Windows 本机把 `$PWD/scripts` 换成 `"$(pwd -W)/scripts"`，并在命令前�
 | `deepseek-flash`（登记后） | ✅ | ✅ | ✅ 8.1 秒，评级可解析 |
 | `deepseek-v4-flash`（旧名） | ✅ 1.8 秒 | ✅ 1.4 秒 | ✅ 7.9 秒 |
 | `deepseek-v4-pro` | ✅ 5.5 秒 | ✅ 1.6 秒 | ✅ 13.7 秒 |
+| `deepseek-flash`，**关闭思考** | ✅ 1.8 秒 | ✅ 1.6 秒 | ✅ 4.5 秒，评级可解析，未退回自由文本 |
 
 ### 600519 完整研究
 
@@ -143,8 +145,43 @@ Windows 本机把 `$PWD/scripts` 换成 `"$(pwd -W)/scripts"`，并在命令前�
 | 准确性 | ✅ 可自动核对的估值、市值、价格与数据源一致；结论与引用仍需人工阅读判断 |
 | 费用 | 每次研究约 **1～2 元（忙时）**；配合每人每天 5 次的上限，单人每天最多约 10 元 |
 | 资源 | ✅ 内存峰值 < 400 MB，2 核 4 GB 足够 |
-| **耗时** | ⚠️ **约 20 分钟，是 OpenAI（4～7 分钟）的 3～5 倍**。原因是 DeepSeek 思考模式默认开启、强度 `high`（官方文档），
-  调用与输出 token 都明显更多。可选的缩短办法见 `GO_LIVE_CHECKLIST.md` 第 6 节 |
+| **耗时** | ⚠️ 默认配置约 20 分钟。原因是 DeepSeek 思考模式默认开启、强度 `high`（官方文档），调用与输出 token 都明显更多。
+  **提速配置约 7 分钟，见第 6 节** |
+
+
+## 6. 提速配置实测（2026-11-12，北京时间 17:51–17:58，DeepSeek 忙时）
+
+配置：分析师这一档（`deepseek-flash`）关闭思考，决策这一档（`deepseek-v4-pro`，共 2 次调用）保持默认思考，跳过通达信探测。
+
+```
+FAMILY_DEEPSEEK_QUICK_THINKING=disabled
+FAMILY_SKIP_MOOTDX=1
+```
+
+| 指标 | 默认（第 5 节「深度」） | **提速** |
+|---|---|---|
+| 状态 | 完成 | 完成 |
+| 耗时 | 1242 秒（约 21 分钟） | **425 秒（约 7 分钟）** |
+| 实际扣费（余额差） | 2.12 元 | **0.56 元** |
+| 模型调用 / 数据工具调用 | 35 / 57 | 29 / 47 |
+| 输入 / 输出 token | 415,760 / 124,769 | 298,596 / 47,386 |
+| 结构化输出降级 | 0 次 | 0 次 |
+| 评级 | Underweight（偏谨慎） | Hold（持有），两次解析一致 |
+| PE（TTM）、总市值、最新收盘价、提及代码 | ✅ 全部通过 | ✅ 全部通过（收盘价 1410.27 = 当日新浪收盘价） |
+| 缺失数据 | 4 项 | 5 项 |
+| 容器内存峰值 | 356 MB | 217 MB |
+
+**说明**
+
+- 缺失数据中，股东 / 内部人数据两次都缺（只有通达信提供，本机网络连不上）。提速这次多出的是东财资金流：
+  一次「连接被远端关闭」，随后重试正常，属于偶发网络问题，与思考模式无关。
+- 评级不同不能归因于提速：同一配置两次运行的评级本来就可能不同，第 5 节两次默认运行也只是碰巧一致。
+  单次对比只能说明提速配置能正常产出完整、可解析的报告。
+- 报告中的数字可以追溯到数据工具的返回。需要人工留意的一处：新闻里的合同负债（较年初 80.07 亿降到 20.84 亿）
+  与资产负债表数据（75.29 亿）口径不一致，辩论最后采信了新闻口径。这类判断仍需人工阅读。
+- 跳过通达信只适合连不上它的网络。香港服务器要先跑 `sources`：能连上就不要设 `FAMILY_SKIP_MOOTDX`。
+
+**建议**：正式环境使用提速配置。若觉得分析质量下降，去掉 `FAMILY_DEEPSEEK_QUICK_THINKING` 即恢复默认。
 
 | 待测 | 状态 |
 |---|---|

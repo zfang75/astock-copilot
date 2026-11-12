@@ -298,6 +298,7 @@ class TradingAgentsGraph:
                 model=self.config[fallback_model_key],
                 base_url=self.config.get("backend_url"),
                 **llm_kwargs,
+                **self._deepseek_thinking_kwargs(fallback_model_key),
             )
 
         deep_client = _make_client(deep_on, "agent_sdk_model", "deep_think_llm")
@@ -521,6 +522,24 @@ class TradingAgentsGraph:
                 kwargs["effort"] = effort
 
         return kwargs
+
+    def _deepseek_thinking_kwargs(self, model_key: str) -> Dict[str, Any]:
+        """DeepSeek 思考模式按档设置：``deepseek_quick_thinking`` / ``deepseek_deep_thinking``。
+
+        取值 ``"enabled"`` / ``"disabled"``；不设（None）= 不传，沿用 DeepSeek 默认（思考开启、
+        强度 high），即原行为。实测（2026-11-12，deepseek-flash 写一段技术面分析）：默认约 33 秒、
+        输出约 6600 token（其中思考约 5600），关闭思考约 6.5 秒、约 900 token，正文长度相当。
+        快速档承担 7 个分析师与辩论的绝大多数调用，关掉它的思考是缩短研究耗时的主要手段。
+        """
+        if str(self.config.get("llm_provider") or "").strip().lower() != "deepseek":
+            return {}
+        key = "deepseek_quick_thinking" if model_key == "quick_think_llm" else "deepseek_deep_thinking"
+        mode = self.config.get(key)
+        if mode is None:
+            return {}
+        if mode not in ("enabled", "disabled"):
+            raise ValueError(f"{key} 只能是 'enabled'、'disabled' 或 None，收到 {mode!r}")
+        return {"extra_body": {"thinking": {"type": mode}}}
 
     def _create_tool_nodes(self) -> Dict[str, ToolNode]:
         """Create tool nodes for different data sources using abstract methods."""

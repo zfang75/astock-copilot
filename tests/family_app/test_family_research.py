@@ -129,6 +129,34 @@ def test_model_choice_from_env():
     assert m == ModelChoice("deepseek", "deepseek-chat", "deepseek-chat", "https://relay/v1")
 
 
+def test_model_choice_deepseek_thinking(monkeypatch):
+    m = load_model_choice(env={"FAMILY_DEEPSEEK_QUICK_THINKING": " Disabled "})
+    assert (m.quick_thinking, m.deep_thinking) == ("disabled", None)
+    with pytest.raises(ValueError):
+        load_model_choice(env={"FAMILY_DEEPSEEK_DEEP_THINKING": "off"})
+
+
+def test_engine_config_carries_thinking(env):
+    cfg = build_engine_config(env[0], 1, ModelChoice("deepseek", "d", "q", None, "disabled", None))
+    assert (cfg["deepseek_quick_thinking"], cfg["deepseek_deep_thinking"]) == ("disabled", None)
+    assert build_engine_config(env[0], 1, MODELS)["deepseek_quick_thinking"] is None
+
+
+def test_skip_mootdx_probe(monkeypatch):
+    from family_app.research.runner import skip_mootdx_probe
+    from tradingagents.dataflows import a_stock
+
+    monkeypatch.setattr(a_stock, "_mootdx_unavailable_until", 0.0)
+    monkeypatch.delenv("FAMILY_SKIP_MOOTDX", raising=False)
+    skip_mootdx_probe()
+    assert a_stock._mootdx_unavailable_until == 0.0
+    monkeypatch.setenv("FAMILY_SKIP_MOOTDX", "1")
+    skip_mootdx_probe()
+    monkeypatch.setattr(a_stock, "_mootdx_client", None)
+    with pytest.raises(RuntimeError, match="暂不可用"):  # 直接快速失败，不逐台探测
+        a_stock._get_mootdx_client()
+
+
 def test_engine_config_isolates_users(env):
     settings, _ = env
     a, b = build_engine_config(settings, 1, MODELS), build_engine_config(settings, 2, MODELS)
@@ -172,7 +200,8 @@ def test_research_completes_and_stores_engine_output_verbatim(env):
         "price": "1407.01", "status": "live", "status_label": "实时",
         "quote_time": "2026-11-12 13:59:58", "source": "腾讯财经", "note": "行情时间 2026-11-12 13:59:58。",
     }
-    assert meta["models"] == {"provider": "openai", "deep": "gpt-5.4", "quick": "gpt-5.4-mini"}
+    assert meta["models"] == {"provider": "openai", "deep": "gpt-5.4", "quick": "gpt-5.4-mini",
+                              "quick_thinking": None, "deep_thinking": None}
     assert meta["rating_disclaimer"] == RATING_DISCLAIMER and "未经充分验证" in RATING_DISCLAIMER
     assert {"started_at", "finished_at", "stats"} <= set(meta)
     assert meta["data_quality_summary"] == "数据基本完整"

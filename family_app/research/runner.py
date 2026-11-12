@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import threading
 from dataclasses import dataclass, field
@@ -64,6 +65,20 @@ class ResearchJob:
     status: str = "queued"  # queued / running / completed / failed
     error: str = ""
     meta: dict = field(default_factory=dict)
+
+
+def skip_mootdx_probe() -> None:
+    """``FAMILY_SKIP_MOOTDX=1`` 时，研究开始前把通达信标记为不可用，直接走新浪等 HTTP 数据源。
+
+    通达信（TCP 7709）在海外等网络下连不上时，原项目每次都要逐台探测十几台服务器
+    （本机实测 144～176 秒）才降级；探测结果只缓存 5 分钟，所以几乎每次研究都要重探。
+    能直连通达信的服务器（例如国内）不要开：通达信还提供财务快照、股东数据等新浪没有的内容。
+    """
+    if os.environ.get("FAMILY_SKIP_MOOTDX") != "1":
+        return
+    from tradingagents.dataflows import a_stock
+
+    a_stock._mootdx_unavailable_until = float("inf")
 
 
 def default_engine_factory(config: dict, callbacks: list) -> Any:
@@ -207,6 +222,8 @@ class ResearchRunner:
                 "provider": self.models.provider,
                 "deep": self.models.deep_model,
                 "quick": self.models.quick_model,
+                "quick_thinking": self.models.quick_thinking,
+                "deep_thinking": self.models.deep_thinking,
             },
             "rating_disclaimer": RATING_DISCLAIMER,
         }
@@ -295,6 +312,7 @@ class ResearchRunner:
         tracker = job.tracker
         with self._lock:
             job.status = "running"
+        skip_mootdx_probe()
         tracker.is_running = True
         tracker.mark_stage_active("market")
         started = utcnow()

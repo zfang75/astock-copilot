@@ -97,7 +97,7 @@ def build_services() -> Services:
     quotes = QuoteService()
     industries = IndustryService()
     portfolio = PortfolioService(db, quotes)
-    models = load_model_choice()
+    models = load_model_choice()  # 配置错误（例如 FAMILY_DEEPSEEK_QUICK_THINKING 写错）在启动时就报出来
     llm = LazyLLM(models)
     research = ResearchRunner(
         db,

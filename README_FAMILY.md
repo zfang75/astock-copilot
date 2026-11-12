@@ -89,6 +89,9 @@ cp .env.example .env
 | `FAMILY_DEEP_MODEL` | `gpt-5.4` | 研究经理、投资组合经理用的深度模型（服务器建议 `deepseek-v4-pro`） |
 | `FAMILY_QUICK_MODEL` | `gpt-5.4-mini` | 分析师、辩论和追问用的快速模型（服务器建议 `deepseek-flash`） |
 | `BACKEND_URL` | 空 | 走第三方网关时填写 |
+| `FAMILY_DEEPSEEK_QUICK_THINKING` | 空 | 设为 `disabled` 时快速模型关闭 DeepSeek 思考模式，研究明显变快（见 `MODEL_TEST.md`）；空 = DeepSeek 默认 |
+| `FAMILY_DEEPSEEK_DEEP_THINKING` | 空 | 同上，作用于深度模型；建议保持默认 |
+| `FAMILY_SKIP_MOOTDX` | 空 | 设为 `1` 时跳过通达信探测。只在连不上通达信的网络里设，能连上时不要设 |
 | `FAMILY_DATA_DIR` | `项目目录/family_data` | 数据库与每人的研究文件 |
 | `FAMILY_DATABASE_URL` | 数据目录里的 SQLite | 以后迁移 PostgreSQL 只改这一项 |
 | `FAMILY_PORT` | `8502` | 网站端口 |

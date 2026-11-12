@@ -23,7 +23,11 @@ FAMILY_LLM_PROVIDER=deepseek
 FAMILY_QUICK_MODEL=deepseek-flash
 FAMILY_DEEP_MODEL=deepseek-v4-pro
 DEEPSEEK_API_KEY=你的key
+FAMILY_DEEPSEEK_QUICK_THINKING=disabled
 ```
+
+- **提速**：`FAMILY_DEEPSEEK_QUICK_THINKING=disabled` 让分析师这一档关闭 DeepSeek 思考模式，最终决策仍用 V4 Pro 的默认思考。
+  本机实测一次研究从约 21 分钟降到约 7 分钟、费用从 2.12 元降到 0.56 元（`MODEL_TEST.md` 第 6 节）。去掉这一行即恢复默认。
 
 - ⚠️ `deepseek-chat`、`deepseek-reasoner` 已于 **2026-07-24 停用**，不要再用（原项目的部分示例仍写着它们）。
 - DeepSeek 当前的 Flash 模型 ID 是 `deepseek-flash`（V4.1 Flash）；`/models` 已不再列出 `deepseek-v4-flash`
@@ -124,12 +128,13 @@ docker compose -f docker-compose.family.yml exec family python -m family_app.aut
 B="docker compose -f docker-compose.family.yml run --rm -v $PWD/scripts:/scripts:ro --entrypoint python family /scripts/family_benchmark.py"
 $B sources                                                   # 数据源连通性（不调用模型）
 $B probe --provider deepseek --models deepseek-flash,deepseek-v4-pro
-$B research --provider deepseek --quick deepseek-flash --deep deepseek-v4-pro --label 深度 --out /data/bench
+$B research --provider deepseek --quick deepseek-flash --deep deepseek-v4-pro --quick-thinking disabled --label 提速 --out /data/bench
 ```
 
 结果会打印出来，并保存在数据卷的 `/data/bench/`。判读方法见 `MODEL_TEST.md`。
-⚠️ 如果 `sources` 显示通达信不可用：每次研究会多出约 2 分钟的探测时间（本机海外网络实测 144 秒），
-数据会自动改用新浪，结论不受影响，但等待更久。
+⚠️ 如果 `sources` 显示通达信不可用：每次研究会多出约 2～3 分钟的探测时间（本机海外网络实测 144～176 秒），
+数据会自动改用新浪。这种情况在 `.env` 里加 `FAMILY_SKIP_MOOTDX=1` 跳过探测。通达信能连上时**不要**设：
+它还提供股东 / 内部人数据等新浪没有的内容。
 
 ## 6. 备份与恢复（已在本机做过完整演练）
 

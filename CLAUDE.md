@@ -108,7 +108,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1036 passed / 14 skipped / **0 failed**（2026-11-12 本地 fork 实测，含家庭版 450 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1044 passed / 14 skipped / **0 failed**（2026-11-12 本地 fork 实测，含家庭版 453 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -199,6 +199,11 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
 - **部署**：`Dockerfile.family` + `docker-compose.family.yml` + `deploy/Caddyfile`，说明见
   `docs/family_app/DEPLOY.md`。`.dockerignore` 必须排除 `family_data` 与 `*.db`（有测试把关）；
   网站容器只绑定 127.0.0.1，外网只经 Caddy。审查记录见 `docs/family_app/SECURITY_REVIEW.md`。
+
+- **DeepSeek 提速开关**：引擎配置 `deepseek_quick_thinking` / `deepseek_deep_thinking`（`trading_graph._deepseek_thinking_kwargs`，
+  默认 None = 原行为），家庭版用 `FAMILY_DEEPSEEK_*_THINKING` 设置；`FAMILY_SKIP_MOOTDX=1` 让研究跳过通达信探测
+  （`runner.skip_mootdx_probe`，把负缓存设为永久，`_mootdx_call` 的失败路径不会清掉它）。关闭思考后结构化输出仍不发
+  `tool_choice`（能力表按模型名判断），实测正常；换模型要重跑 `family_benchmark.py probe --thinking disabled`。
 
 ### 测试基线（含家庭版）
 干净环境 `pytest tests/`：**0 failed** 才算正常。家庭版测试在 `tests/family_app/`，全部模拟，

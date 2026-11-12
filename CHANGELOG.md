@@ -27,6 +27,14 @@ DeepSeek 自 2026-09-10 起以 `deepseek-flash` 作为 V4.1 Flash 的正式 ID�
 2026-11-12 实测确认后登记为 V4 思考模型（与 `deepseek-v4-flash` 相同），并加入模型列表。
 另：`deepseek-chat`、`deepseek-reasoner` 已于 2026-07-24 停用。
 
+### 新增：DeepSeek 思考模式可按档关闭（默认不变）
+
+DeepSeek V4 系列思考模式默认开启、强度 `high`，一次研究约 20 分钟。新增两个配置键
+`deepseek_quick_thinking` / `deepseek_deep_thinking`，取值 `"enabled"` / `"disabled"`，
+设了才给对应那一档发送官方参数 `thinking: {"type": ...}`（经 `extra_body` 透传，已加入
+`openai_client` 的 `_PASSTHROUGH_KWARGS`）。默认 `None` = 不发送，行为与原来完全一致；
+非 deepseek provider 忽略；其它取值直接报错。只作用于 quick / deep 两档主客户端，`role_llms` 不受影响。
+
 ### 测试
 
 - `conftest` 的占位 API key 改为空字符串也替换。照 `.env.example` 复制出的 `.env` 会把
