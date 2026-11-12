@@ -10,15 +10,19 @@ backtesting date fidelity（#475）。
 补不上就必须**说出来**，而不是静默把今天的数字当历史事实。
 """
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
 from tradingagents.dataflows import a_stock
 
 
-TODAY = datetime.now().strftime("%Y-%m-%d")
-PAST = (datetime.now() - timedelta(days=90)).strftime("%Y-%m-%d")
+# 以 A 股市场日期（Asia/Shanghai）为准，而不是本机日期：海外时区的晚上北京已是
+# 第二天，用 datetime.now() 会把"今天"判成历史，测试随机器所在时区失败。
+_MARKET_TODAY = a_stock._market_today()
+TODAY = _MARKET_TODAY.strftime("%Y-%m-%d")
+PAST = (_MARKET_TODAY - timedelta(days=90)).strftime("%Y-%m-%d")
+FUTURE = (_MARKET_TODAY + timedelta(days=5)).strftime("%Y-%m-%d")
 
 
 @pytest.fixture
@@ -113,7 +117,7 @@ def test_northbound_today_preserves_realtime(monkeypatch, tmp_path, northbound_r
     [
         (PAST, True),
         (TODAY, False),
-        ((datetime.now() + timedelta(days=5)).strftime("%Y-%m-%d"), False),
+        (FUTURE, False),
         ("", False),
         (None, False),
         ("not-a-date", False),          # 解析不了不能当成历史，否则误伤实时分析
