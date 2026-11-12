@@ -218,6 +218,24 @@ def probe(provider: str, models: list[str], base_url: str | None) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
+_DATE_LIKE = re.compile(r"(?:19|20)\d{2}[-/年.]\d{1,2}(?:[-/月.]\d{1,2}日?)?")
+
+
+def price_after(label: str, text: str, window: int = 40) -> float | None:
+    """标签后面第一个「不是日期一部分」的数。
+
+    报告常写成「最新收盘价（2026-11-11）：1402.30」，只取第一个数字会把 2026 当成价格。
+    """
+    for m in re.finditer(re.escape(label), text or ""):
+        tail = text[m.end(): m.end() + window]
+        tail = _DATE_LIKE.sub(" ", tail)
+        tail = re.sub(r"\d{1,2}[-/]\d{1,2}", " ", tail)  # 去掉剩下的 11-11 这类月日
+        n = re.search(r"([0-9]+(?:\.[0-9]+)?)", tail)
+        if n:
+            return float(n.group(1))
+    return None
+
+
 def _first_number(pattern: str, text: str) -> float | None:
     m = re.search(pattern, text or "")
     if not m:
@@ -250,7 +268,7 @@ def accuracy_checks(engine: dict, code: str) -> list[dict]:
           q.get("mcap_yi"), 0.03)
     # 收盘价要和「报告当时能看到的」K 线对照：盘中研究时日 K 只到前一交易日，
     # 拿现在最新一根比会误判。取分析日当天及之前最近两个交易日的收盘价，任一吻合即通过。
-    reported_close = _first_number(r"收盘价[^0-9]{0,15}([0-9]+(?:\.[0-9]+)?)", market)
+    reported_close = price_after("收盘价", market)
     try:
         import pandas as pd
 
@@ -262,9 +280,11 @@ def accuracy_checks(engine: dict, code: str) -> list[dict]:
     if reported_close is None or not candidates:
         checks.append({"check": "最新收盘价", "result": "需人工核对", "reported": reported_close, "source": candidates})
     else:
-        hit = [(d, c) for d, c in candidates if abs(reported_close - c) / c <= 0.01]
-        checks.append({"check": "最新收盘价", "result": "通过" if hit else "不一致", "reported": reported_close,
-                       "source": candidates, "matched_date": hit[0][0] if hit else None, "tolerance": "1%"})
+        # 取最接近的那一天（两天的价格可能都在 1% 以内）
+        best_date, best_close = min(candidates, key=lambda dc: abs(reported_close - dc[1]))
+        ok = abs(reported_close - best_close) / best_close <= 0.01
+        checks.append({"check": "最新收盘价", "result": "通过" if ok else "不一致", "reported": reported_close,
+                       "source": candidates, "matched_date": best_date if ok else None, "tolerance": "1%"})
     checks.append({"check": "报告提及股票代码", "result": "通过" if code in engine.get("final_trade_decision", "") + fund else "不一致"})
     return checks
 
@@ -342,6 +362,7 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
     if engine:
         out["accuracy"] = accuracy_checks(engine, code)
         out["final_decision_head"] = engine.get("final_trade_decision", "")[:600]
+        out["engine_state"] = engine  # 完整报告，供人工核对
     for f in ("/sys/fs/cgroup/memory.peak", "/sys/fs/cgroup/memory/memory.max_usage_in_bytes"):
         if os.path.exists(f):
             out["container_memory_peak_mb"] = round(int(open(f).read().strip()) / 2**20)

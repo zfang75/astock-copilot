@@ -53,3 +53,22 @@ def test_number_extraction(pattern, text, value):
 
 def test_number_extraction_missing():
     assert bench._first_number(r"总市值[^0-9]{0,15}([0-9]+)\s*亿", "没有这个字段") is None
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("最新收盘价（2026-11-11）：1402.30", 1402.30),
+        ("最新收盘价：1402.30（2026-11-11）", 1402.30),
+        ("收盘价 2026年11月11日 为 1402.3 元", 1402.3),
+        ("收盘价（11-11）：1402.30", 1402.30),
+        ("最新收盘价：1402.30", 1402.30),
+    ],
+)
+def test_price_after_skips_dates(text, value):
+    """首次实测时把「收盘价（2026-11-11）」里的 2026 当成了价格。"""
+    assert bench.price_after("收盘价", text) == value
+
+
+def test_price_after_missing():
+    assert bench.price_after("收盘价", "报告没有提到") is None

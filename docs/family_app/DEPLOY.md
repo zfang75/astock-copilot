@@ -20,16 +20,16 @@
 
 ```
 FAMILY_LLM_PROVIDER=deepseek
-FAMILY_QUICK_MODEL=deepseek-v4-flash
+FAMILY_QUICK_MODEL=deepseek-flash
 FAMILY_DEEP_MODEL=deepseek-v4-pro
 DEEPSEEK_API_KEY=你的key
 ```
 
 - ⚠️ `deepseek-chat`、`deepseek-reasoner` 已于 **2026-07-24 停用**，不要再用（原项目的部分示例仍写着它们）。
-- DeepSeek 当前的 Flash 模型 ID 是 `deepseek-flash`（V4.1 Flash）。它**不在原项目的模型能力表里**
-  （`tradingagents/llm_clients/capabilities.py`），结构化输出可能先失败再退回自由文本、输出长度也不受 V4 的
-  8192 上限约束。原项目的规则是「新模型家族实测后再登记」，所以在 `MODEL_TEST.md` 的实测完成前，
-  快速模型先用 `deepseek-v4-flash`：它已在能力表里，DeepSeek 目前把它**临时**转到 V4.1 Flash。
+- DeepSeek 当前的 Flash 模型 ID 是 `deepseek-flash`（V4.1 Flash）；`/models` 已不再列出 `deepseek-v4-flash`
+  （只是临时转发）。2026-11-12 实测发现 `deepseek-flash` 原先不在原项目的模型能力表里，结构化输出会被 API 以 400
+  拒绝、全部退回自由文本；已按实测结果登记（`tradingagents/llm_clients/capabilities.py`），登记后通过。
+  详见 `MODEL_TEST.md`。
 - 价格分高峰 / 非高峰（高峰：周一至周五 UTC 01:00–04:00、06:00–10:00，即北京时间 09:00–12:00、14:00–18:00）。
 
 ### 通义千问（备用）
@@ -123,9 +123,8 @@ docker compose -f docker-compose.family.yml exec family python -m family_app.aut
 ```bash
 B="docker compose -f docker-compose.family.yml run --rm -v $PWD/scripts:/scripts:ro --entrypoint python family /scripts/family_benchmark.py"
 $B sources                                                   # 数据源连通性（不调用模型）
-$B probe --provider deepseek --models deepseek-v4-flash,deepseek-flash,deepseek-v4-pro
-$B research --provider deepseek --quick deepseek-v4-flash --deep deepseek-v4-flash --label 快速 --out /data/bench
-$B research --provider deepseek --quick deepseek-v4-flash --deep deepseek-v4-pro --label 深度 --out /data/bench
+$B probe --provider deepseek --models deepseek-flash,deepseek-v4-pro
+$B research --provider deepseek --quick deepseek-flash --deep deepseek-v4-pro --label 深度 --out /data/bench
 ```
 
 结果会打印出来，并保存在数据卷的 `/data/bench/`。判读方法见 `MODEL_TEST.md`。
