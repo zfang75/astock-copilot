@@ -21,7 +21,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from family_app.database.models import Holding, ResearchReport, RiskSettingsRow, User, WatchlistItem
+from family_app.database.models import (
+    Holding,
+    ReportQuestion,
+    ResearchReport,
+    RiskSettingsRow,
+    User,
+    WatchlistItem,
+)
 from family_app.database.types import utcnow
 from family_app.market.codes import normalize_stock_code
 
@@ -425,3 +432,51 @@ def reset_risk_settings(s: Session, user_id: int) -> None:
     if row is not None:
         s.delete(row)
         s.flush()
+
+
+# ---------------------------------------------------------------------------
+# 报告追问
+# ---------------------------------------------------------------------------
+
+MAX_QUESTION_LENGTH = 500
+
+
+def add_question(
+    s: Session, user_id: int, report_id: int, *, question: str, answer: str, model: str = ""
+) -> ReportQuestion:
+    report = get_report(s, user_id, report_id)  # 不是自己的报告直接 NotFound
+    question = (question or "").strip()
+    if not question:
+        raise InputError("请输入问题。")
+    if len(question) > MAX_QUESTION_LENGTH:
+        raise InputError(f"问题不能超过 {MAX_QUESTION_LENGTH} 个字。")
+    row = ReportQuestion(
+        user_id=report.user_id, report_id=report.id, question=question, answer=answer, model=model
+    )
+    s.add(row)
+    s.flush()
+    return row
+
+
+def list_questions(s: Session, user_id: int, report_id: int) -> Sequence[ReportQuestion]:
+    report = get_report(s, user_id, report_id)
+    return s.scalars(
+        select(ReportQuestion)
+        .where(ReportQuestion.report_id == report.id, ReportQuestion.user_id == report.user_id)
+        .order_by(ReportQuestion.created_at, ReportQuestion.id)
+    ).all()
+
+
+def mark_interrupted_reports(s: Session) -> int:
+    """服务启动时调用：上次进程退出时还在进行中的研究，标记为失败。
+
+    研究队列只在内存里，进程重启后这些任务不会再继续。不按用户过滤，
+    只给服务启动流程使用。
+    """
+    rows = s.scalars(select(ResearchReport).where(ResearchReport.status == "running")).all()
+    for r in rows:
+        r.status = "failed"
+        r.error_message = "服务重启，这次研究被中断了，请重新开始。"
+        r.completed_at = utcnow()
+    s.flush()
+    return len(rows)
