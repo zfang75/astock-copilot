@@ -44,7 +44,7 @@ def _progress(user_id: int) -> None:
     t = job.tracker
     done = len(t.completed_stages)
     st.markdown(f"**正在研究 {name}**（分析日期 {job.trade_date.isoformat()}）")
-    st.progress(done / 12, text=f"已完成 {done}/12 个阶段 · 已用时 {int(t.elapsed() // 60)} 分 {int(t.elapsed() % 60)} 秒")
+    st.progress(done / 12, text=f"已完成 {done}/12 个阶段 · 已用时 {int(t.elapsed // 60)} 分 {int(t.elapsed % 60)} 秒")
     _stage_list(t)
     st.caption(f"模型调用 {t.llm_calls} 次 · 数据工具调用 {t.tool_calls} 次。完整研究一般需要 5～10 分钟，可以先去别的页面，回来再看。")
 

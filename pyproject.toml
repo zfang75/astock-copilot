@@ -80,6 +80,7 @@ Upstream = "https://github.com/TauricResearch/TradingAgents"
 [project.scripts]
 tradingagents = "cli.main:app"
 tradingagents-web = "web.launch:main"
+family-app = "family_app.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["tradingagents*", "cli*", "web*", "family_app*"]

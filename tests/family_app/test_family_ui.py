@@ -417,3 +417,24 @@ def test_startup_failure_shows_friendly_message_only(monkeypatch):
         assert not at.exception
     finally:
         svc.reset_services()
+
+
+def test_research_progress_page_while_queued_and_running(family):
+    """研究进行中时的进度页（曾因把 elapsed 属性当函数调用而崩溃，测试原先没覆盖这个状态）。"""
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    dad = logged_in(family, "dad", "family-admin-2026")
+    first = family.research.submit(dad.id, "000001")
+    job = family.research.submit(mom.id, "600519")
+
+    t = texts(run_view("research", mom, family))
+    assert "正在排队" in t and "前面还有 1 个研究" in t
+
+    family.research.run_job(first)
+    job.status = "running"
+    job.tracker.mark_stage_done("market", "x")
+    job.tracker.mark_stage_active("social")
+    at = run_view("research", mom, family)
+    t = texts(at)
+    assert not at.exception
+    assert "正在研究 贵州茅台（600519）" in t and "页面出了点问题" not in t
+    assert any("已完成 1/12" in str(p.value) or "已完成 1/12" in str(getattr(p, "text", "")) for p in at.get("progress")) or "已完成 1/12" in t

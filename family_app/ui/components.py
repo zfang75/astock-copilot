@@ -69,10 +69,28 @@ def resolve_stock_input(raw: str) -> str:
     if not text:
         raise ValueError("请输入股票代码或名称，例如 600519 或 贵州茅台。")
     if any("一" <= ch <= "鿿" for ch in text):
-        from tradingagents.dataflows.a_stock import resolve_ticker
-
-        text = resolve_ticker(text)
+        text = _resolve_name(text)
     return normalize_stock_code(text)
+
+
+def _resolve_name(name: str) -> str:
+    """中文名 → 代码。先问腾讯（一秒内返回），查不到再走原项目的 resolve_ticker。
+
+    原项目先拉通达信全市场名称表；通达信不可达的网络下要逐台探测十几台服务器，
+    实测输入「贵州茅台」后约 158 秒才提交成功，家人会以为页面卡死。
+    """
+    from tradingagents.dataflows import a_stock
+
+    clean = name.replace(" ", "").replace("　", "")
+    try:
+        candidates = a_stock._tencent_name_candidates(clean, RuntimeError("腾讯优先"))
+    except ValueError:
+        candidates = {}
+    # 腾讯结果里确实有名字能对上才用它（与原项目同一套规则：精确优先、唯一模糊、多个则列出）；
+    # 对不上（例如只按拼音命中）时交给原项目的完整名称表，不在这里武断地报「找不到」
+    if any(clean in n for n in candidates):
+        return a_stock._match_stock_name(name, clean, candidates)
+    return a_stock.resolve_ticker(name)
 
 
 def _is_streamlit_control_flow(exc: BaseException) -> bool:
