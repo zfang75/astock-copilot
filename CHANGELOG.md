@@ -19,6 +19,14 @@ Breaking changes within the 0.x line are called out explicitly.
   并在落盘前把报告里每处 `600519` 改写，原始报告无法还原。现在名称先查腾讯行情；
   正文猜名排除行情描述词；改写正文只用可信名称（数据源或显式输入），猜出来的名字只用于标题显示。
 
+### 修复：DeepSeek 新的 Flash 模型 ID `deepseek-flash` 结构化输出全部失败
+
+DeepSeek 自 2026-09-10 起以 `deepseek-flash` 作为 V4.1 Flash 的正式 ID（`deepseek-v4-flash` 只是临时转发，
+`/models` 已不再列出）。它不在能力表里，按默认能力发送 `tool_choice`，API 返回 400
+「Thinking mode does not support this tool_choice」，投资组合经理 / 研究经理 / 交易员的结构化输出全部退回自由文本。
+2026-11-12 实测确认后登记为 V4 思考模型（与 `deepseek-v4-flash` 相同），并加入模型列表。
+另：`deepseek-chat`、`deepseek-reasoner` 已于 2026-07-24 停用。
+
 ### 测试
 
 - `conftest` 的占位 API key 改为空字符串也替换。照 `.env.example` 复制出的 `.env` 会把

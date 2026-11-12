@@ -82,6 +82,10 @@ _BY_ID: dict[str, ModelCapabilities] = {
     "deepseek-reasoner": _DEEPSEEK_THINKING,
     "deepseek-v4-flash": _DEEPSEEK_THINKING,
     "deepseek-v4-pro": _DEEPSEEK_THINKING,
+    # 2026-09-10 起的 V4.1 Flash 正式 ID（旧名 deepseek-v4-flash 只是临时转发）。2026-11-12 实测：
+    # 未登记时发送 tool_choice，API 返回 400「Thinking mode does not support this tool_choice」，
+    # 结构化输出全部退回自由文本；登记为 V4 思考模型后通过。
+    "deepseek-flash": _DEEPSEEK_THINKING,
     "MiniMax-M2": _MINIMAX_THINKING,
     "MiniMax-M2.1": _MINIMAX_THINKING,
     "MiniMax-M2.1-highspeed": _MINIMAX_THINKING,

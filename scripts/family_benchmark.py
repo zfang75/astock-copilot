@@ -47,7 +47,13 @@ DEEPSEEK_PRICES = {
     "deepseek-v4-flash": {"hit": (0.003, 0.006), "miss": (0.15, 0.30), "out": (0.60, 1.20)},  # 旧名，按 Flash 计费
     "deepseek-v4-pro": {"hit": (0.022, 0.044), "miss": (0.66, 1.32), "out": (1.98, 3.96)},
 }
-# 高峰：周一至周五 UTC 01:00–04:00、06:00–10:00（不含中国法定节假日）
+# 人民币账户的价格（中文价格页 https://api-docs.deepseek.com/zh-cn/quick_start/pricing，2026-11-12 查询）
+DEEPSEEK_PRICES_CNY = {
+    "deepseek-flash": {"hit": (0.02, 0.04), "miss": (1.0, 2.0), "out": (4.0, 8.0)},
+    "deepseek-v4-flash": {"hit": (0.02, 0.04), "miss": (1.0, 2.0), "out": (4.0, 8.0)},
+    "deepseek-v4-pro": {"hit": (0.15, 0.30), "miss": (4.5, 9.0), "out": (13.5, 27.0)},
+}
+# 高峰：周一至周五 UTC 01:00–04:00、06:00–10:00，即北京时间 9:00–12:00、14:00–18:00（不含中国法定节假日）
 DEEPSEEK_PEAK_HOURS_UTC = set(range(1, 4)) | set(range(6, 10))
 
 # 百炼（中国内地）：(输入, 输出)；qwen-plus 输出按非思考模式
@@ -65,15 +71,17 @@ def deepseek_is_peak(at: datetime) -> bool:
     return at.weekday() < 5 and at.hour in DEEPSEEK_PEAK_HOURS_UTC
 
 
-def estimate_cost(provider: str, per_model: dict[str, dict], started: datetime) -> dict[str, Any]:
+def estimate_cost(provider: str, per_model: dict[str, dict], started: datetime,
+                  deepseek_currency: str = "USD") -> dict[str, Any]:
     total, lines, currency, notes = 0.0, [], "", []
     for model, u in per_model.items():
         tin, tout, hit = u["input"], u["output"], u.get("cache_hit", 0)
         if provider == "deepseek" and model in DEEPSEEK_PRICES:
-            p = DEEPSEEK_PRICES[model]
+            table = DEEPSEEK_PRICES_CNY if deepseek_currency == "CNY" else DEEPSEEK_PRICES
+            p = table[model]
             k = 1 if deepseek_is_peak(started) else 0
             cost = ((tin - hit) * p["miss"][k] + hit * p["hit"][k] + tout * p["out"][k]) / 1e6
-            currency = "USD"
+            currency = deepseek_currency
             notes.append("高峰价" if k else "非高峰价")
         elif provider == "qwen" and model in QWEN_PRICES_CNY:
             pin, pout = QWEN_PRICES_CNY[model]
@@ -261,6 +269,21 @@ def accuracy_checks(engine: dict, code: str) -> list[dict]:
     return checks
 
 
+def deepseek_balance() -> dict | None:
+    """DeepSeek 账户余额（免费接口），用来记录实际扣费。"""
+    import requests
+
+    key = os.environ.get("DEEPSEEK_API_KEY")
+    if not key:
+        return None
+    try:
+        r = requests.get("https://api.deepseek.com/user/balance", headers={"Authorization": f"Bearer {key}"}, timeout=15)
+        info = (r.json().get("balance_infos") or [{}])[0]
+        return {"currency": info.get("currency"), "total": float(info.get("total_balance"))}
+    except Exception:
+        return None
+
+
 def research(provider: str, quick: str, deep: str, code: str, base_url: str | None, label: str) -> dict:
     from family_app.database import repositories as repo
     from family_app.database.session import Database
@@ -285,6 +308,7 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
         db, settings, models=ModelChoice(provider, deep, quick, base_url), start_worker=False,
         engine_factory=lambda cfg, cb: default_engine_factory(cfg, list(cb) + [usage]),
     )
+    balance_before = deepseek_balance() if provider == "deepseek" else None
     started = datetime.now(timezone.utc)
     t = time.time()
     job = runner.submit(uid, code)
@@ -304,8 +328,17 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
         "stats": (stored.get("meta") or {}).get("stats"),
         "tokens_by_model": usage.usage,
         "structured_fallbacks": counter.fallbacks,
-        "cost": estimate_cost(provider, usage.usage, started),
+        "cost_estimate": estimate_cost(provider, usage.usage, started,
+                                       (balance_before or {}).get("currency") or "USD"),
     }
+    if balance_before:
+        time.sleep(5)  # 扣费可能稍有延迟
+        after = deepseek_balance()
+        if after:
+            out["actual_charge"] = {"currency": after["currency"],
+                                    "amount": round(balance_before["total"] - after["total"], 4),
+                                    "balance_after": after["total"],
+                                    "note": "账户余额差；若同一时间有别的调用，会一并计入"}
     if engine:
         out["accuracy"] = accuracy_checks(engine, code)
         out["final_decision_head"] = engine.get("final_trade_decision", "")[:600]

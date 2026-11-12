@@ -9,7 +9,7 @@ from tradingagents.llm_clients.openai_client import MinimaxChatOpenAI
 
 @pytest.mark.unit
 def test_deepseek_v4_and_reasoner_reject_tool_choice():
-    for model in ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-reasoner"):
+    for model in ("deepseek-v4-flash", "deepseek-flash", "deepseek-v4-pro", "deepseek-reasoner"):
         capabilities = get_capabilities(model)
         assert capabilities.supports_tool_choice is False
         assert capabilities.requires_reasoning_content_roundtrip is True
