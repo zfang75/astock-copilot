@@ -130,3 +130,23 @@ class ResearchReport(Base):
 
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class RiskSettingsRow(Base):
+    """用户自定义的风险阈值。没有这一行时使用 family_app.risk.settings.DEFAULTS。"""
+
+    __tablename__ = "risk_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    max_single_weight: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    max_industry_weight: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    position_loss_alert: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    portfolio_loss_alert: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    scenario_market_drop: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    scenario_top_drop: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    scenario_industry_drop: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow
+    )

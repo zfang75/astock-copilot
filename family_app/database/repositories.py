@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from family_app.database.models import Holding, ResearchReport, User, WatchlistItem
+from family_app.database.models import Holding, ResearchReport, RiskSettingsRow, User, WatchlistItem
 from family_app.database.types import utcnow
 from family_app.market.codes import normalize_stock_code
 
@@ -386,3 +386,42 @@ def fail_report(s: Session, user_id: int, report_id: int, *, error_message: str)
 
 def report_state(r: ResearchReport) -> dict[str, Any] | None:
     return None if r.state_json is None else json.loads(r.state_json)
+
+
+# ---------------------------------------------------------------------------
+# 风险设置
+# ---------------------------------------------------------------------------
+
+
+def get_risk_settings(s: Session, user_id: int) -> "RiskSettings":
+    """读取本人的风险设置；从未保存过时返回默认值。"""
+    from family_app.risk.settings import DEFAULTS, RiskSettings
+
+    uid = _require_user_id(user_id)
+    row = s.get(RiskSettingsRow, uid)
+    if row is None:
+        return DEFAULTS
+    return RiskSettings(**{name: getattr(row, name) for name in RiskSettings.__dataclass_fields__})
+
+
+def save_risk_settings(s: Session, user_id: int, settings: "RiskSettings") -> None:
+    """保存本人的风险设置。``settings`` 应来自 risk.settings.build_settings（已校验）。"""
+    from family_app.risk.settings import as_dict
+
+    uid = _require_user_id(user_id)
+    row = s.get(RiskSettingsRow, uid)
+    if row is None:
+        row = RiskSettingsRow(user_id=uid, **as_dict(settings))
+        s.add(row)
+    else:
+        for name, value in as_dict(settings).items():
+            setattr(row, name, value)
+    s.flush()
+
+
+def reset_risk_settings(s: Session, user_id: int) -> None:
+    uid = _require_user_id(user_id)
+    row = s.get(RiskSettingsRow, uid)
+    if row is not None:
+        s.delete(row)
+        s.flush()
