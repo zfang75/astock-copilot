@@ -39,6 +39,12 @@ dependencies = [
     # 0.11.7 是首个兼容 pandas>=2.3 的版本；放宽到 0.10.x 会让 uv 回溯到
     # 要求 pandas<1.3.5 的远古版本，报出与真实成因无关的 pandas 冲突（#87）。
     "mootdx>=0.11.7",
+    # ── Family A-Share Copilot（family_app/）──────────────────────────
+    # 家庭成员账户的密码哈希（Argon2id，OWASP 首选）。
+    "argon2-cffi>=23.1.0",
+    # 家庭版数据库访问层。原本只是 langchain-community 的传递依赖，
+    # family_app 直接依赖它，所以显式声明，免得上游改依赖时被悄悄拿掉。
+    "sqlalchemy>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -76,7 +82,7 @@ tradingagents = "cli.main:app"
 tradingagents-web = "web.launch:main"
 
 [tool.setuptools.packages.find]
-include = ["tradingagents*", "cli*", "web*"]
+include = ["tradingagents*", "cli*", "web*", "family_app*"]
 
 [tool.setuptools.package-data]
 cli = ["static/*"]
