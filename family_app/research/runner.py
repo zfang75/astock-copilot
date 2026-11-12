@@ -40,7 +40,7 @@ MAX_QUEUE = 5
 KEEP_FINISHED_JOBS = 50
 
 RATING_DISCLAIMER = (
-    "评级（Buy / Overweight / Hold / Underweight / Sell）是多智能体模型的研究意见，"
+    "评级（积极 / 偏积极 / 中性 / 偏谨慎 / 谨慎）是多智能体模型的研究意见，"
     "未经充分验证，不能直接作为交易指令。"
 )
 

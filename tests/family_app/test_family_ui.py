@@ -163,7 +163,8 @@ def test_login_wrong_then_right(family):
     at.text_input[1].input("mom-secret-pass")
     at.button[0].click().run()
     assert not at.exception
-    assert "妈妈，你好" in texts(at)
+    t = texts(at)
+    assert "家投研" in t and "家庭 A 股研究与组合风险平台" in t and "妈妈" in t
 
 
 def test_member_has_no_admin_page_and_cannot_open_it(family):
@@ -316,7 +317,9 @@ def test_research_submit_progress_and_report(family):
     at.session_state["research_view_report_id"] = job.report_id
     at.run()
     t = texts(at)
-    assert "贵州茅台（600519）" in t and "中性（Hold）" in t and "未经充分验证" in t
+    assert "贵州茅台（600519）" in t and "中性" in t and "未经充分验证" in t
+    # 评级与英文小标题在显示时换成中文；数据库里保留引擎原文
+    assert "Hold" not in t and "Rating" not in t and "研究评级" in t
     assert "1408.01 元" in t and "腾讯财经" in t
     assert "对600519 维持中性。" in t  # 引擎原文
     assert "AI 回答" in t              # 研究时提的问题已回答

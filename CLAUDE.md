@@ -108,7 +108,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-988 passed / 14 skipped / **0 failed**（2026-11-12 本地 fork 实测，含家庭版 402 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1016 passed / 14 skipped / **0 failed**（2026-11-12 本地 fork 实测，含家庭版 430 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -188,6 +188,9 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
 - **中文名先问腾讯**（`family_app/ui/components.resolve_stock_input`）：通达信不可达时原项目
   的 `resolve_ticker` 要探测十几台服务器，实测约 158 秒，页面会像卡死。
 - `ProgressTracker.elapsed` 是属性不是方法（曾因此让进度页崩溃）。
+- **评级和英文小标题只在显示时译成中文**（`family_app/research/terms.localize`），数据库保存引擎原文；
+  别去改 `agents/schemas.py` 的 `render_*` 输出——评级解析、记忆日志、绩效统计都依赖英文格式。
+  评级词替换的边界规则与 `rating.py` 一致（不能把 Sell-off、Buyer 误换），改动时跑 `test_family_terms.py`。
 - **登录防护别退化**（`family_app/auth/service.py`）：失败计数必须用 `UPDATE ... SET n = n + 1 RETURNING`
   原子更新（审查复现过并发绕过锁定）；`authenticate` 整体在 `_login_slots` 并发名额内；不存在的用户名
   要和真实用户名给出完全相同的提示。并发测试要人为放慢 `verify_password`，否则测不出竞争。

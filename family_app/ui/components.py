@@ -14,6 +14,7 @@ import streamlit as st
 from family_app.market.codes import normalize_stock_code
 from family_app.market.quotes import QuoteStatus
 from family_app.market.session import BEIJING
+from family_app.research.terms import rating_cn
 
 logger = logging.getLogger(__name__)
 
@@ -30,20 +31,9 @@ STATUS_ICONS = {
     QuoteStatus.UNAVAILABLE: "🔴",
 }
 
-# 评级的中文说法刻意不用「买入 / 卖出」，避免读起来像交易指令
-RATING_CN = {
-    "Buy": "积极",
-    "Overweight": "偏积极",
-    "Hold": "中性",
-    "Underweight": "偏谨慎",
-    "Sell": "谨慎",
-}
-
-
 def rating_text(rating: str | None) -> str:
-    if not rating:
-        return "无"
-    return f"{RATING_CN.get(rating, rating)}（{rating}）"
+    """评级只显示中文（积极 / 偏积极 / 中性 / 偏谨慎 / 谨慎），见 research/terms.py。"""
+    return rating_cn(rating)
 
 
 def status_badge(status: QuoteStatus | str, label: str) -> str:

@@ -91,9 +91,11 @@ def render() -> None:
     result = s.risk.assess_user(user.id)
     summary, report = result.snapshot.summary, result.report
     as_of = result.snapshot.as_of
-    st.title(f"{user.display_name}，你好")
     st.markdown(
-        style.pill(describe_market_phase(as_of), "blue") + f'<span class="fa-muted">北京时间 {style.esc(bj_time(as_of))}</span>',
+        '<div class="fa-brand">家投研 <span>AI</span></div>'
+        '<div class="fa-muted" style="margin:2px 0 10px">家庭 A 股研究与组合风险平台</div>'
+        + style.pill(describe_market_phase(as_of), "blue")
+        + f'<span class="fa-muted">北京时间 {style.esc(bj_time(as_of))} · {style.esc(user.display_name)}</span>',
         unsafe_allow_html=True,
     )
 

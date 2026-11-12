@@ -7,6 +7,7 @@ import streamlit as st
 from family_app.database import repositories as repo
 from family_app.database.models import ResearchReport
 from family_app.research.followup import REPORT_SECTIONS, _get, ask_about_report
+from family_app.research.terms import localize
 from family_app.research.runner import RATING_DISCLAIMER, friendly_error
 from family_app.ui import services as svc
 from family_app.ui import style
@@ -99,7 +100,7 @@ def to_markdown(report: ResearchReport, stored: dict) -> str:
     for key, title in REPORT_SECTIONS:
         text = _get(engine, key).strip()
         if text:
-            lines += [f"## {title}", "", text, ""]
+            lines += [f"## {title}", "", localize(text), ""]
     return "\n".join(lines)
 
 
@@ -111,7 +112,7 @@ def _questions(user_id: int, report: ResearchReport, stored: dict) -> None:
         with st.chat_message("user"):
             st.markdown(q.question)
         with st.chat_message("assistant"):
-            st.markdown(safe_markdown(q.answer))
+            st.markdown(safe_markdown(localize(q.answer)))
 
     with st.form(key=f"ask_{report.id}", clear_on_submit=True):
         question = st.text_input(
@@ -186,13 +187,13 @@ def render_report(user_id: int, report_id: int) -> None:
                 text = _get(engine, key).strip()
                 if text:
                     st.markdown(f"#### {title}")
-                    st.markdown(safe_markdown(text))
+                    st.markdown(safe_markdown(localize(text)))
                     shown = True
             if not shown:
                 st.write("这部分没有生成内容。")
     with tabs[-2]:
         quality = (meta.get("data_quality_summary") or _get(engine, "data_quality_summary")).strip()
-        st.markdown(safe_markdown(quality) or "没有质量检查记录。")
+        st.markdown(safe_markdown(localize(quality)) or "没有质量检查记录。")
         st.markdown("#### 数据来源")
         for line in DATA_SOURCES:
             st.markdown(f"- {line}")
