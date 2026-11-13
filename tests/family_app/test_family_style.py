@@ -81,8 +81,32 @@ def test_blessing_only_on_login_and_footer_with_readable_gold():
     assert _contrast(style.BLESSING, style.PAGE) >= 4.5
     assert "fa-blessing" in style._CSS
     src = (Path(components.__file__)).read_text(encoding="utf-8")
-    assert "blessing(FOOTER_BLESSING)" in src
+    assert "blessing(footer_blessing_text())" in src
     # 不放在报告、持仓、风险页：只有登录页与页脚用到
     views = Path(components.__file__).with_name("views")
     users = sorted(p.name for p in views.glob("*.py") if "blessing(" in p.read_text(encoding="utf-8"))
     assert users == ["login.py"]
+
+
+def test_blessings_rotate_per_session_and_stay_stable():
+    """每个新会话随机 3 句（互不重复、都来自候选列表）；同一会话里多次渲染不变；登录页与页脚是同一组。"""
+    from family_app.ui import components
+
+    script = "\n".join([
+        "import streamlit as st",
+        "from family_app.ui import components as c",
+        "st.write('LOGIN=' + c.login_blessing_text())",
+        "st.write('FOOT=' + c.footer_blessing_text())",
+    ])
+    seen = set()
+    for _ in range(12):
+        at = AppTest.from_string(script).run()
+        first = [m.value for m in at.markdown]
+        at.run()
+        assert [m.value for m in at.markdown] == first  # 同一会话不变
+        login = first[0].removeprefix("LOGIN=愿大家：").split("，")
+        foot = first[1].removeprefix("FOOT=").split(" · ")
+        assert login == foot and len(set(foot)) == 3 and set(foot) <= set(components.BLESSINGS)
+        seen.add(tuple(foot))
+    assert len(seen) > 1  # 换了会话会换一组（12 次全部相同的概率约为 0）
+

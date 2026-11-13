@@ -7,6 +7,7 @@ import html
 import json
 import logging
 import os
+import random
 import re
 from datetime import datetime
 from typing import Callable
@@ -52,9 +53,28 @@ def bj_time(dt: datetime | None, fmt: str = "%Y-%m-%d %H:%M") -> str:
     return dt.astimezone(BEIJING).strftime(fmt)
 
 
-# 祝福语只放在登录页标题下和页脚：不放在评级、盈亏、风险提醒旁边，免得被当成对涨跌的判断
-LOGIN_BLESSING = "愿大家投资有道，财富长青，一路长红"
-FOOTER_BLESSING = "投资有道 · 财富长青 · 一路长红"
+# 祝福语只放在登录页标题下和页脚：不放在评级、盈亏、风险提醒旁边，免得被当成对涨跌的判断。
+# 每次打开网站（新会话）随机挑 3 句，同一次访问里保持不变，不会每点一下就换。
+BLESSINGS = ("投资有道", "财富长青", "一路长红", "稳中求进", "细水长流", "行稳致远", "家和业兴", "岁岁有余")
+BLESSING_COUNT = 3
+_BLESSING_KEY = "family_blessings"
+
+
+def current_blessings() -> list[str]:
+    picked = st.session_state.get(_BLESSING_KEY)
+    if not (isinstance(picked, list) and len(picked) == BLESSING_COUNT and set(picked) <= set(BLESSINGS)):
+        picked = random.sample(BLESSINGS, BLESSING_COUNT)
+        st.session_state[_BLESSING_KEY] = picked
+    return picked
+
+
+def login_blessing_text() -> str:
+    # 用冒号：直接写「愿大家家和业兴」会连着两个「家」
+    return "愿大家：" + "，".join(current_blessings())
+
+
+def footer_blessing_text() -> str:
+    return " · ".join(current_blessings())
 
 
 def blessing(text: str) -> None:
@@ -63,7 +83,7 @@ def blessing(text: str) -> None:
 
 def footer() -> None:
     st.divider()
-    blessing(FOOTER_BLESSING)
+    blessing(footer_blessing_text())
     st.caption(SITE_DISCLAIMER)
 
 
