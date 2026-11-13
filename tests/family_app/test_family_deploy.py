@@ -227,3 +227,14 @@ def test_caddy_sets_security_headers():
     text = (PROJECT_ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
     for h in ("Strict-Transport-Security", "X-Frame-Options", "X-Content-Type-Options", "reverse_proxy family:8502"):
         assert h in text
+
+
+def test_acme_email_is_optional_and_never_defaulted():
+    """邮箱留空时 Caddyfile 必须仍可解析；也不能给邮箱设 admin@localhost 这类会被 Let's Encrypt 拒绝的默认值。"""
+    compose = (PROJECT_ROOT / "docker-compose.family.yml").read_text(encoding="utf-8")
+    caddy = (PROJECT_ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    assert "FAMILY_ACME_GLOBAL=${FAMILY_ACME_EMAIL:+email ${FAMILY_ACME_EMAIL}}" in compose
+    assert "FAMILY_ACME_EMAIL:-" not in compose  # 不得给邮箱设默认值
+    lines = [line.strip() for line in caddy.splitlines()]
+    assert "{$FAMILY_ACME_GLOBAL}" in lines
+    assert "email {$FAMILY_ACME_EMAIL}" not in lines  # 旧写法：邮箱留空时解析失败

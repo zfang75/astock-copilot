@@ -2,7 +2,9 @@
 # 域名与邮箱来自环境变量（见 docker-compose.family.yml 与 .env）。
 
 {
-	email {$FAMILY_ACME_EMAIL}
+	# 由 docker-compose.family.yml 生成：设置了 FAMILY_ACME_EMAIL 时是 `email 邮箱`，否则为空。
+	# 直接写 `email {$FAMILY_ACME_EMAIL}` 时邮箱留空会让 Caddy 解析失败（2026-11-13 实测）。
+	{$FAMILY_ACME_GLOBAL}
 }
 
 {$FAMILY_DOMAIN} {

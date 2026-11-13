@@ -112,7 +112,7 @@ git push -u origin main
 
 ```bash
 git clone git@github.com:<你的用户名>/<仓库名>.git family-copilot && cd family-copilot
-cp .env.example .env    # 按第 1 节填模型；再填 FAMILY_DOMAIN、FAMILY_ACME_EMAIL
+cp .env.example .env    # 按第 1 节填模型；再填 FAMILY_DOMAIN（FAMILY_ACME_EMAIL 可选）
 chmod 600 .env
 docker compose -f docker-compose.family.yml --profile https up -d --build
 docker compose -f docker-compose.family.yml exec family python -m family_app.auth.cli init-admin

@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.family.yml up -d --build
 #
 # 服务器上启用 HTTPS（需要域名已解析到服务器，并开放 80/443 端口）：
-#   在 .env 里设置 FAMILY_DOMAIN=你的域名 和 FAMILY_ACME_EMAIL=你的邮箱
+#   在 .env 里设置 FAMILY_DOMAIN=你的域名；FAMILY_ACME_EMAIL=你的邮箱 可选
 #   docker compose -f docker-compose.family.yml --profile https up -d --build
 #
 # 管理命令（网站运行中执行）：
@@ -51,7 +51,9 @@ services:
       # 不能用 ${VAR:?} 强制必填：Compose 会对整个文件做替换，未启用 https 时也会报错。
       # 未设置时用 localhost（Caddy 自签证书，仅供本机测试）
       - FAMILY_DOMAIN=${FAMILY_DOMAIN:-localhost}
-      - FAMILY_ACME_EMAIL=${FAMILY_ACME_EMAIL:-admin@localhost}
+      # 证书邮箱可选：填了就生成一行 `email 邮箱` 交给 Caddyfile 的全局选项，不填就是空（Caddy 不带邮箱申请）。
+      # 不能给邮箱设默认值：admin@localhost 这类地址会被 Let's Encrypt 拒绝，证书申请失败。
+      - FAMILY_ACME_GLOBAL=${FAMILY_ACME_EMAIL:+email ${FAMILY_ACME_EMAIL}}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
