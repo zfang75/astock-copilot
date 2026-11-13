@@ -646,9 +646,18 @@ def _em_get(url, params=None, headers=None, timeout=15, **kwargs):
     if wait > 0:
         time.sleep(wait + random.uniform(0.1, 0.5))
     try:
-        return _EM_SESSION.get(
-            url, params=params, headers=headers, timeout=timeout, **kwargs
-        )
+        try:
+            return _EM_SESSION.get(
+                url, params=params, headers=headers, timeout=timeout, **kwargs
+            )
+        except _requests.exceptions.ConnectionError:
+            # 复用的 Keep-Alive 连接可能已被东财静默关闭（闲置超时），下一次请求就报
+            # 「Remote end closed connection without response」。香港服务器与本机都实测出现过，
+            # 每次都让个股资金流整项缺失。GET 是幂等的：间隔一下用新连接重试一次，再失败才抛。
+            time.sleep(_EM_MIN_INTERVAL + random.uniform(0.1, 0.5))
+            return _EM_SESSION.get(
+                url, params=params, headers=headers, timeout=timeout, **kwargs
+            )
     finally:
         _em_last_call[0] = time.time()
 

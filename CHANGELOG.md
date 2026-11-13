@@ -35,6 +35,12 @@ DeepSeek V4 系列思考模式默认开启、强度 `high`，一次研究约 20 
 `openai_client` 的 `_PASSTHROUGH_KWARGS`）。默认 `None` = 不发送，行为与原来完全一致；
 非 deepseek provider 忽略；其它取值直接报错。只作用于 quick / deep 两档主客户端，`role_llms` 不受影响。
 
+### 修复：东财请求遇到被静默关闭的长连接时整项缺失
+
+`_em_get` 复用 Keep-Alive 连接，东财闲置一段时间后会静默关闭它，下一次请求报
+「Remote end closed connection without response」。香港服务器与本机的完整研究里各出现过一次，
+都让个股资金流整项缺失。现在遇到 `ConnectionError` 时间隔一下重试一次（GET 幂等）；读超时不重试。
+
 ### 新增：`a_stock.disable_mootdx(reason)`
 
 连不上通达信协议的部署环境（香港服务器实测：TCP 能连上，协议层超时或被重置）可显式停用通达信，
