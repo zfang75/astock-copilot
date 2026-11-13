@@ -1,10 +1,14 @@
 # 家投研 AI 的 HTTPS 反向代理。Caddy 会自动申请并续期 Let's Encrypt 证书。
-# 域名与邮箱来自环境变量（见 docker-compose.family.yml 与 .env）。
+# 域名、邮箱、备用 IP 入口都来自环境变量（见 docker-compose.family.yml 与 .env）。
 
 {
 	# 由 docker-compose.family.yml 生成：设置了 FAMILY_ACME_EMAIL 时是 `email 邮箱`，否则为空。
 	# 直接写 `email {$FAMILY_ACME_EMAIL}` 时邮箱留空会让 Caddy 解析失败（2026-11-13 实测）。
 	{$FAMILY_ACME_GLOBAL}
+
+	# 由 compose 生成：设置了 FAMILY_PUBLIC_IP 时是 `default_sni IP`，否则为空。
+	# 用 IP 访问时浏览器不发 SNI，Caddy 按它选 IP 证书；带域名的访问不受影响。
+	{$FAMILY_IP_GLOBAL}
 
 	# 只用 HTTP/1.1 和 HTTP/2（TCP）。不开 HTTP/3：服务器只开放 TCP 443，
 	# 开着的话 Caddy 会让浏览器去试 UDP 443（Alt-Svc: h3）。
@@ -33,3 +37,9 @@
 	# Streamlit 的 WebSocket（/_stcore/stream）也走这里，Caddy 会自动处理升级
 	reverse_proxy family:8502
 }
+
+# 备用 IP 入口（可选）。compose 只在设置了 FAMILY_PUBLIC_IP 时把 FAMILY_IP_IMPORT 设成 ip-entry，
+# 否则为空，下面的通配符匹配不到任何文件，Caddy 只记一条警告。
+# ⚠️ 别改成 `{$FAMILY_IP_IMPORT:默认值}`：compose 总会把变量设成空串，Caddy 对空串不用默认值，
+#    会变成导入整个目录（连同 Caddyfile 自己），报「a cycle of imports」（2026-11-13 实测）。
+import /etc/caddy/sites/{$FAMILY_IP_IMPORT}.caddy*

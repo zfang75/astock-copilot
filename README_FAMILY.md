@@ -91,6 +91,7 @@ cp .env.example .env
 | `BACKEND_URL` | 空 | 走第三方网关时填写 |
 | `FAMILY_DEEPSEEK_QUICK_THINKING` | 空 | 设为 `disabled` 时快速模型关闭 DeepSeek 思考模式，研究明显变快（见 `MODEL_TEST.md`）；空 = DeepSeek 默认 |
 | `FAMILY_DEEPSEEK_DEEP_THINKING` | 空 | 同上，作用于深度模型；建议保持默认 |
+| `FAMILY_PUBLIC_IP` | 空 | 备用 IP 入口：设为服务器公网 IP 后可用 `https://IP` 访问（某些地区按域名拦截时用），见 `DEPLOY.md` 第 7a 节 |
 | `FAMILY_SKIP_MOOTDX` | 空 | 设为 `1` 时跳过通达信探测。只在连不上通达信的网络里设，能连上时不要设 |
 | `FAMILY_DATA_DIR` | `项目目录/family_data` | 数据库与每人的研究文件 |
 | `FAMILY_DATABASE_URL` | 数据目录里的 SQLite | 以后迁移 PostgreSQL 只改这一项 |

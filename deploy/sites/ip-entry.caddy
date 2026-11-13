@@ -1,0 +1,30 @@
+# 备用入口：直接用服务器公网 IP 访问（https://<FAMILY_PUBLIC_IP>）。
+#
+# 为什么需要：2026-11-13 实测，福建电信 / 联通对带 jiatouyan.com（TLS SNI 或 HTTP Host）的连接注入伪造 RST，
+# 浏览器显示 CONNECTION_RESET；只用 IP 访问时浏览器不发 SNI，能正常打开。
+#
+# 只有 .env 里设置了 FAMILY_PUBLIC_IP 时才会被 Caddyfile 导入（见 docker-compose.family.yml 的 FAMILY_IP_IMPORT）。
+# 证书：Let's Encrypt 的 IP 证书只发 shortlived（约 6 天），Caddy 自动续期；
+# 续期情况用 `python -m family_app.ops.certcheck` 检查。
+# 浏览器对 IP 地址忽略 HSTS，所以这里不发 Strict-Transport-Security。
+
+{$FAMILY_PUBLIC_IP} {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+
+	encode gzip
+
+	header {
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "img-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+		-Server
+	}
+
+	reverse_proxy family:8502
+}

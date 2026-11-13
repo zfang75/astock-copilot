@@ -182,6 +182,48 @@ git pull
 docker compose -f docker-compose.family.yml --profile https up -d --build
 ```
 
+Caddy 挂载的是整个 `deploy/` 目录，改了 `deploy/Caddyfile` 或 `deploy/sites/` 之后用下面这条平滑重载（不中断）：
+
+```bash
+docker compose -f docker-compose.family.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+⚠️ 旧版本把 `deploy/Caddyfile` 作为单个文件挂载。单文件挂载绑的是文件 inode，解压 / `git pull` 换掉文件后，
+Caddy 会一直读旧配置，改了也不生效（2026-11-13 实测）。从单文件挂载升级到目录挂载时要重建一次 Caddy 容器
+（`up -d` 会自动重建，约 1 秒中断）。
+
+## 7a. 备用 IP 入口（某些地区按域名拦截时）
+
+**背景（2026-11-13 实测）**：福建电信 / 联通对带 `jiatouyan.com` 的连接（TLS SNI 或 HTTP Host）注入伪造 RST，
+浏览器显示 `CONNECTION_RESET`；其他省份正常。只用 IP 访问时浏览器不发 SNI，能打开。
+这类拦截与服务器防火墙、Caddy 无关，诊断方法见下面「判断是不是被拦截」。
+
+**开启**：在 `.env` 里加一行，然后 `docker compose -f docker-compose.family.yml --profile https up -d`：
+
+```
+FAMILY_PUBLIC_IP=服务器公网IP
+```
+
+- 家人改用 `https://服务器公网IP` 访问。证书是 Let's Encrypt 的 IP 证书（只有 shortlived，约 6 天），Caddy 自动续期。
+- 站点配置在 `deploy/sites/ip-entry.caddy`；不设 `FAMILY_PUBLIC_IP` 时不会导入它，域名站点完全不受影响。
+- 证书链根是 ISRG Root X2。很老的安卓手机或用系统证书库的国内浏览器可能不信任；出现「连接不是私密连接」时不要点继续，
+  可以在 `ip-entry.caddy` 的 `tls` 里加 `key_type rsa2048` 改用 RSA 证书（根是兼容性更广的 ISRG Root X1）。
+- 申请次数限制：同一个 IP 每周最多 5 张。调试时先在 `issuer acme` 里加
+  `dir https://acme-staging-v02.api.letsencrypt.org/directory` 用测试环境。
+- **换签发方或改 profile 不会自动重签**：Caddy 会一直用已有证书到续期。要立即生效，删掉
+  `/data/caddy/certificates/<签发方>/<IP>/` 再 `restart caddy`（只影响 IP 入口）。
+
+**检查证书**（建议每天跑一次，不合格时退出码为 1）：
+
+```bash
+docker compose -f docker-compose.family.yml exec -T family python -m family_app.ops.certcheck
+```
+
+**关闭**：删掉 `.env` 里的 `FAMILY_PUBLIC_IP`，再 `up -d`。
+
+**判断是不是被拦截**：在服务器上抓包（`sudo tcpdump -n -v "tcp port 443 and (tcp[13] & 4 != 0 or tcp[13] == 2)"`），
+看来自家人 IP 的 RST：真实客户端的包 TTL 基本固定；**TTL 乱跳、出现在 TLS ClientHello 之后的 RST 是线路注入的**。
+
 ## 8. 常用排查
 
 ```bash

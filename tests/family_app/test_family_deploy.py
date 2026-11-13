@@ -247,3 +247,22 @@ def test_only_tcp_published_and_http3_off():
     assert "/udp\"" not in compose
     lines = [line.strip() for line in caddy.splitlines()]
     assert "protocols h1 h2" in lines
+
+
+def test_ip_entry_is_optional_and_isolated():
+    """备用 IP 入口：只在设置 FAMILY_PUBLIC_IP 时导入；IP 站点单独用 shortlived；Caddy 挂整个目录。"""
+    compose = (PROJECT_ROOT / "docker-compose.family.yml").read_text(encoding="utf-8")
+    caddy_lines = [l.strip() for l in (PROJECT_ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8").splitlines()]
+    ip_lines = [l.strip() for l in (PROJECT_ROOT / "deploy" / "sites" / "ip-entry.caddy").read_text(encoding="utf-8").splitlines()]
+    assert "- FAMILY_IP_GLOBAL=${FAMILY_PUBLIC_IP:+default_sni ${FAMILY_PUBLIC_IP}}" in compose
+    assert "- FAMILY_IP_IMPORT=${FAMILY_PUBLIC_IP:+ip-entry}" in compose
+    assert "{$FAMILY_IP_GLOBAL}" in caddy_lines
+    assert "import /etc/caddy/sites/{$FAMILY_IP_IMPORT}.caddy*" in caddy_lines
+    # 别用 {$VAR:默认值}：compose 总把变量设成空串，Caddy 对空串不用默认值，会导入整个目录形成循环
+    assert not any(l.startswith("import") and ":" in l.split("{$", 1)[-1].split("}", 1)[0] for l in caddy_lines)
+    assert "{$FAMILY_PUBLIC_IP} {" in ip_lines and "profile shortlived" in ip_lines
+    assert "reverse_proxy family:8502" in ip_lines
+    assert not any(l.startswith("Strict-Transport-Security") for l in ip_lines)  # 浏览器对 IP 忽略 HSTS
+    # 单文件挂载绑的是 inode，部署解压换文件后 Caddy 一直读旧配置
+    assert "- ./deploy:/etc/caddy:ro" in compose
+    assert "./deploy/Caddyfile:/etc/caddy/Caddyfile" not in compose

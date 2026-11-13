@@ -5,6 +5,7 @@
 #
 # 服务器上启用 HTTPS（需要域名已解析到服务器，并开放 80/443 端口）：
 #   在 .env 里设置 FAMILY_DOMAIN=你的域名；FAMILY_ACME_EMAIL=你的邮箱 可选
+#   备用 IP 入口（可选）：FAMILY_PUBLIC_IP=服务器公网 IP，见 deploy/sites/ip-entry.caddy
 #   docker compose -f docker-compose.family.yml --profile https up -d --build
 #
 # 管理命令（网站运行中执行）：
@@ -54,8 +55,14 @@ services:
       # 证书邮箱可选：填了就生成一行 `email 邮箱` 交给 Caddyfile 的全局选项，不填就是空（Caddy 不带邮箱申请）。
       # 不能给邮箱设默认值：admin@localhost 这类地址会被 Let's Encrypt 拒绝，证书申请失败。
       - FAMILY_ACME_GLOBAL=${FAMILY_ACME_EMAIL:+email ${FAMILY_ACME_EMAIL}}
+      # 备用 IP 入口：不设 FAMILY_PUBLIC_IP 时下面三个都是空，Caddyfile 不导入 IP 站点
+      - FAMILY_PUBLIC_IP=${FAMILY_PUBLIC_IP:-}
+      - FAMILY_IP_GLOBAL=${FAMILY_PUBLIC_IP:+default_sni ${FAMILY_PUBLIC_IP}}
+      - FAMILY_IP_IMPORT=${FAMILY_PUBLIC_IP:+ip-entry}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # 挂整个目录而不是单个文件：单文件挂载绑的是 inode，部署时解压代码会换掉文件，
+      # Caddy 会一直读旧配置，改了也不生效（2026-11-13 实测）。目录挂载能看到新文件。
+      - ./deploy:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
     restart: unless-stopped

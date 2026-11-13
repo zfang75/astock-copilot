@@ -35,6 +35,14 @@ DeepSeek V4 系列思考模式默认开启、强度 `high`，一次研究约 20 
 `openai_client` 的 `_PASSTHROUGH_KWARGS`）。默认 `None` = 不发送，行为与原来完全一致；
 非 deepseek provider 忽略；其它取值直接报错。只作用于 quick / deep 两档主客户端，`role_llms` 不受影响。
 
+### 部署：备用 IP 入口、Caddy 改挂目录、证书检查
+
+- 福建电信 / 联通对带 `jiatouyan.com` 的连接注入伪造 RST（抓包：客户端 TTL 固定 111，RST 的 TTL 34～216 乱跳），
+  只用 IP 访问能通。新增可选的 `deploy/sites/ip-entry.caddy`：设置 `FAMILY_PUBLIC_IP` 后，Caddy 用 Let's Encrypt
+  shortlived IP 证书提供 `https://IP`，并以 `default_sni` 处理不带 SNI 的握手；不设时不导入，域名站点不受影响。
+- Caddy 由单文件挂载改为挂 `deploy/` 目录：单文件挂载绑 inode，部署解压换文件后 Caddy 一直读旧配置。
+- 新增 `python -m family_app.ops.certcheck`：完整校验证书（不关闭验证），IP 证书剩不到 3 天、域名证书剩不到 14 天时退出码 1。
+
 ### 修复：东财请求遇到被静默关闭的长连接时整项缺失
 
 `_em_get` 复用 Keep-Alive 连接，东财闲置一段时间后会静默关闭它，下一次请求报
