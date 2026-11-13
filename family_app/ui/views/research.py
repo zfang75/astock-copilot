@@ -14,11 +14,13 @@ VIEW_KEY = "research_view_report_id"
 CONFIRM_KEY = "research_cancel_confirm"
 
 
-# 2026-11-13 实测（600519，DeepSeek）：简单 255 秒 / 估算 0.56 元，深度 498 秒 / 估算 1.20 元（均为高峰价）
-MODE_HINTS = {
-    "quick": "约 4～5 分钟，费用约为深度分析的一半。",
-    "deep": "约 8～10 分钟，A 股特有的政策、游资、解禁信息更全面。",
+# 时间按 2026-11-13 实测（600519）：简单 255 秒，深度 498 秒，取整后写给家人看
+MODE_OPTION_LABELS = {"quick": "简单分析 · 约 5 分钟", "deep": "深度分析 · 约 10 分钟"}
+MODE_DESCRIPTIONS = {
+    "quick": "4 位分析师从技术走势、市场情绪、新闻和公司基本面四个角度给出看法，适合日常快速了解一只股票。",
+    "deep": "7 位分析师在此基础上再看政策动向、游资资金和限售解禁等 A 股特有因素，适合做重要决定前参考。",
 }
+LEAVE_PAGE_TIP = "💡 分析在后台进行，点开始后可以关闭网页或去做别的事，稍后在「历史报告」里查看结果。"
 
 
 def _stage_list(tracker, stage_ids: list[str]) -> None:
@@ -62,7 +64,7 @@ def _progress(user_id: int) -> None:
     st.progress(done / len(stages),
                 text=f"已完成 {done}/{len(stages)} 个阶段 · 已用时 {int(t.elapsed // 60)} 分 {int(t.elapsed % 60)} 秒")
     _stage_list(t, stages)
-    st.caption(f"模型调用 {t.llm_calls} 次 · 数据工具调用 {t.tool_calls} 次。完整研究一般需要 5～10 分钟，可以先去别的页面，回来再看。")
+    st.caption(f"模型调用 {t.llm_calls} 次 · 数据工具调用 {t.tool_calls} 次。可以关闭网页或去做别的事，完成后在「历史报告」里查看。")
     _cancel_controls(user_id, job, running=True)
 
 
@@ -101,12 +103,12 @@ def _form(user_id: int) -> None:
         )
         mode_key = st.radio(
             "分析模式", options=list(MODES), index=list(MODES).index(DEFAULT_MODE), horizontal=True,
-            format_func=lambda k: MODES[k].label,
+            format_func=MODE_OPTION_LABELS.get,
         )
         submitted = st.form_submit_button("开始 AI 分析", type="primary")
     for m in MODES.values():
-        st.caption(f"**{m.label}**：{m.summary}{MODE_HINTS[m.key]}")
-    st.caption("两种模式都会消耗模型额度，并计入每天的研究次数。")
+        st.caption(f"**{m.label}**：{MODE_DESCRIPTIONS[m.key]}")
+    st.caption(LEAVE_PAGE_TIP)
     if not submitted:
         return
     try:

@@ -564,8 +564,10 @@ def test_research_mode_selector_and_quick_progress(family):
     mom = logged_in(family, "mom", "mom-secret-pass")
     at = run_view("research", mom, family)
     radio = next(r for r in at.radio if r.label == "分析模式")
-    assert radio.value == "deep" and set(radio.options) == {"简单分析", "深度分析"}
-    assert "简单分析" in texts(at) and "深度分析" in texts(at)
+    assert radio.value == "deep" and set(radio.options) == {"简单分析 · 约 5 分钟", "深度分析 · 约 10 分钟"}
+    t0 = texts(at)
+    assert "4 位分析师" in t0 and "7 位分析师" in t0 and "可以关闭网页" in t0
+    assert not any(w in t0 for w in ("费用", "额度", "研究次数"))  # 按要求不在这里提费用
     next(t for t in at.text_input if t.label == "股票代码或名称").input("600519")
     radio.set_value("quick")
     next(b for b in at.button if b.label == "开始 AI 分析").click().run()
