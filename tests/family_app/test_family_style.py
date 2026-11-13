@@ -1,6 +1,7 @@
 """family_app.ui.style：转义、涨跌标记、进度条状态、图表。"""
 
 from decimal import Decimal
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -9,6 +10,16 @@ from streamlit.testing.v1 import AppTest
 from family_app.ui import style
 
 D = Decimal
+
+
+def _contrast(fg: str, bg: str) -> float:
+    """WCAG 对比度（不用被测代码推算）。"""
+    def lum(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(fg), lum(bg)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
 
 
 def test_change_html_always_has_arrow_and_sign():
@@ -60,3 +71,18 @@ def test_user_text_is_escaped_in_rendered_html():
     html = " ".join(str(m.value) for m in at.markdown)
     assert "<img src=x" not in html and "<script>alert" not in html and "<i>名</i>" not in html
     assert "&lt;img src=x" in html and "&lt;script&gt;" in html
+
+
+def test_blessing_only_on_login_and_footer_with_readable_gold():
+    from family_app.ui import components, style
+
+    # 金色在页面底色上的对比度达到小字可读的标准（≥4.5:1），且不是涨跌用的红 / 绿
+    assert style.BLESSING not in (style.UP, style.DOWN)
+    assert _contrast(style.BLESSING, style.PAGE) >= 4.5
+    assert "fa-blessing" in style._CSS
+    src = (Path(components.__file__)).read_text(encoding="utf-8")
+    assert "blessing(FOOTER_BLESSING)" in src
+    # 不放在报告、持仓、风险页：只有登录页与页脚用到
+    views = Path(components.__file__).with_name("views")
+    users = sorted(p.name for p in views.glob("*.py") if "blessing(" in p.read_text(encoding="utf-8"))
+    assert users == ["login.py"]

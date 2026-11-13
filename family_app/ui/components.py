@@ -52,8 +52,18 @@ def bj_time(dt: datetime | None, fmt: str = "%Y-%m-%d %H:%M") -> str:
     return dt.astimezone(BEIJING).strftime(fmt)
 
 
+# 祝福语只放在登录页标题下和页脚：不放在评级、盈亏、风险提醒旁边，免得被当成对涨跌的判断
+LOGIN_BLESSING = "愿大家投资有道，财富长青，一路长红"
+FOOTER_BLESSING = "投资有道 · 财富长青 · 一路长红"
+
+
+def blessing(text: str) -> None:
+    st.markdown(f'<div class="fa-blessing">{html.escape(text)}</div>', unsafe_allow_html=True)
+
+
 def footer() -> None:
     st.divider()
+    blessing(FOOTER_BLESSING)
     st.caption(SITE_DISCLAIMER)
 
 

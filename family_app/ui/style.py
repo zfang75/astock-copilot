@@ -35,6 +35,8 @@ SERIES = "#2a78d6"           # 图表唯一的数据色
 SERIES_TRACK = "#cde2fb"     # 进度条底色（同色系浅一级）
 UP = "#c62828"               # 涨 / 盈利（A 股红）
 DOWN = "#1a7f37"             # 跌 / 亏损（A 股绿）
+# 祝福语用的金色：不用红 / 绿，免得被读成涨跌信号。对页面底色对比度 4.8:1（小字需 ≥4.5）
+BLESSING = "#8a6a14"
 STATUS_WARNING = "#fab219"
 STATUS_CRITICAL = "#d03b3b"
 FONT = 'system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'
@@ -83,6 +85,7 @@ _CSS = f"""
 .fa-meter .state {{ font-size:0.85rem; margin-top:4px; color:{INK_2}; }}
 .fa-brand {{ font-size:2rem; font-weight:700; margin:0; }}
 .fa-brand span {{ color:{PRIMARY}; }}
+.fa-blessing {{ color:{BLESSING}; font-size:0.85rem; letter-spacing:0.08em; margin:2px 0 6px; }}
 </style>
 """
 

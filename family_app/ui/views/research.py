@@ -104,7 +104,8 @@ def _form(user_id: int) -> None:
             format_func=lambda k: MODES[k].label,
         )
         submitted = st.form_submit_button("开始 AI 分析", type="primary")
-    st.caption("　".join(f"**{m.label}**：{m.summary}{MODE_HINTS[m.key]}" for m in MODES.values()))
+    for m in MODES.values():
+        st.caption(f"**{m.label}**：{m.summary}{MODE_HINTS[m.key]}")
     st.caption("两种模式都会消耗模型额度，并计入每天的研究次数。")
     if not submitted:
         return

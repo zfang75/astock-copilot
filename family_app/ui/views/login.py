@@ -7,7 +7,7 @@ import streamlit as st
 from family_app.auth.service import AuthError
 from family_app.ui import services as svc
 from family_app.ui.auth_routes import REMEMBER_PATH
-from family_app.ui.components import SITE_DISCLAIMER, browser_go, client_source
+from family_app.ui.components import LOGIN_BLESSING, SITE_DISCLAIMER, blessing, browser_go, client_source
 
 INIT_ADMIN_COMMAND = "python -m family_app.auth.cli init-admin"
 
@@ -16,6 +16,7 @@ def render() -> None:
     # 用 div 而不是 p：Streamlit 对 Markdown 段落的字号规则优先级更高，会盖掉这里的样式
     st.markdown('<div class="fa-brand">家投研 <span>AI</span></div>', unsafe_allow_html=True)
     st.caption("家庭内部的 A 股研究与组合风险分析助手")
+    blessing(LOGIN_BLESSING)
 
     notice = st.session_state.pop(svc.SESSION_NOTICE, None)
     if notice:
