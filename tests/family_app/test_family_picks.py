@@ -491,7 +491,8 @@ def test_home_shows_daily_watch(family, tmp_path):
     assert "收盘 10.00 元 · 一手约 1,000 元" in t
     assert "净资产收益率 30.0%（2026 三季报），高于候选中 100% 的公司" in t
     assert "不是买入建议" in t and "2026-11-12 收盘" in t and "平衡型" in t
-    assert [b.label for b in at.button if b.label.startswith("研究 ")] == ["研究 公司600001", "研究 公司600004"]
+    assert [b.label for b in at.button if b.label.startswith("研究 ")] == [
+        "研究 公司600001", "研究 公司600004", "研究 公司600002"]  # 只剩 2 个行业：第 3 只从已选行业按分数补
     for word in ("买入", "卖出", "目标价"):
         assert word not in t.replace("不是买入建议", "")
 
@@ -566,3 +567,50 @@ def test_research_prefill_from_daily_watch(family):
     assert not at.exception
     assert at.text_input(key=research.CODE_INPUT_KEY).value == "600519"
     assert research.PREFILL_KEY not in at.session_state
+
+
+def test_industry_label_strips_level_marker():
+    assert [uni.industry_label(n) for n in ("白酒Ⅱ", "证券Ⅱ", "白酒Ⅲ", "半导体", "Ⅱ", "")] == [
+        "白酒", "证券", "白酒", "半导体", "Ⅱ", ""]
+
+
+def test_pages_show_industry_without_level_marker(family, tmp_path):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    s = with_picks(family, tmp_path)
+    s.ensure_fresh()
+    s._universe = small_universe(stocks=[mk("600001", industry="白酒Ⅱ"), mk("600002", industry="银行Ⅱ")])
+    with family.db.session() as sess:
+        repo.save_pick_preferences(sess, mom.id, build_preferences(industries=["白酒Ⅱ"]))
+    t = texts(run_view("home", mom, family))
+    assert "· 白酒</span>" in t and "关注方向：白酒。" in t and "Ⅱ" not in t
+
+    at = run_view("account", mom, family)
+    ms = next(m for m in at.multiselect if m.label.startswith("关注方向"))
+    assert ms.options == ["白酒", "银行"] and ms.value == ["白酒Ⅱ"]  # 显示去掉 Ⅱ，保存的仍是原名
+    ms.set_value(["白酒Ⅱ", "银行Ⅱ"])
+    next(b for b in at.button if b.label == "保存偏好").click().run()
+    with family.db.session() as sess:
+        assert repo.get_pick_preferences(sess, mom.id).industries == ("白酒Ⅱ", "银行Ⅱ")
+
+
+def test_rank_fills_from_same_industry_when_too_few_industries():
+    # 只关注「甲」：两只都是甲，不能因为「每个行业 1 只」只给 1 只
+    picks = rank(FOUR, build_preferences(industries=["甲"]), set())
+    assert [p.stock.code for p in picks] == ["600001", "600002"]
+    # 不限行业、要 5 只但只有 3 个行业：先每个行业 1 只，再按分数补
+    picks = rank(FOUR, build_preferences(pick_count=5), set())
+    assert [p.stock.code for p in picks] == ["600001", "600003", "600004", "600002"]
+    assert picks[3].reasons  # 补进来的也有理由
+
+
+def test_rank_fill_never_uses_blocked():
+    picks = rank(FOUR, build_preferences(pick_count=5), set(), blocked=lambda cands: {"600002"})
+    assert [p.stock.code for p in picks] == ["600001", "600003", "600004"]
+
+
+def test_account_industry_select_has_no_english_select_all(family, tmp_path):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    with_picks(family, tmp_path).ensure_fresh()
+    at = run_view("account", mom, family)
+    ms = next(m for m in at.multiselect if m.label.startswith("关注方向"))
+    assert ms.proto.select_all == 0

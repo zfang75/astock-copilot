@@ -115,7 +115,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1162 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 551 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1167 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 556 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -229,7 +229,7 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
 
 - **每日关注**（`family_app/picks/`）：规则筛选，**不调用模型**（要加 AI 解读得先过 `quotas.consume`）。候选范围全家共用、
   后台线程刷新（`PicksService.ensure_fresh` 不阻塞页面）；打分是纯函数，测试预期值手算。只给「研究候选」，不出现买入 / 卖出 / 目标价。
-  `Stock.industry` 是东财估值表的 `BOARD_NAME`（如「白酒Ⅱ」），风险的行业是 EM2016 一级行业，**两套别混用**——
+  `Stock.industry` 是东财估值表的 `BOARD_NAME`（如「白酒Ⅱ」，页面经 `industry_label` 去掉「Ⅱ」显示，存储和筛选用原名），风险的行业是 EM2016 一级行业，**两套别混用**——
   按行业上限剔除时经 `IndustryService` 查一级行业。`Services.picks` 默认 None（测试夹具不联网）。
 
 - **研究模式**（`family_app/research/modes.py`）：简单 = 4 位分析师 + 快速模型决策，深度 = 7 位 + 深度模型。

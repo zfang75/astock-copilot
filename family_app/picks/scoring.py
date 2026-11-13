@@ -132,7 +132,7 @@ def rank(
     *,
     blocked: Callable[[list[Stock]], set[str]] | None = None,
 ) -> list[Pick]:
-    """筛选 → 打分 → 同一行业最多 1 只 → 取 prefs.pick_count 只。
+    """筛选 → 打分 → 尽量每个行业 1 只（行业不够时按分数补）→ 取 prefs.pick_count 只。
 
     ``blocked``：给一批候选，返回其中应跳过的代码（例如所在一级行业已超过本人的仓位上限）。
     只对排在前面的少量候选调用，避免为 1500 只股票逐个查行业。
@@ -148,8 +148,15 @@ def rank(
         scored.append((round(score, 6), s))
     scored.sort(key=lambda x: (-x[0], x[1].code))  # 同分按代码，结果稳定
 
+    def make(score: float, s: Stock) -> Pick:
+        # 理由：按「权重 × 百分位」贡献最大的两项
+        contrib = sorted(weights, key=lambda x: -x[2] * pcts[x[0]][s.code])
+        reasons = [r for m, _, _ in contrib if (r := _reason(m, s, pcts[m][s.code]))][:2]
+        return Pick(stock=s, score=score, reasons=tuple(reasons))
+
     picks: list[Pick] = []
     used_industries: set[str] = set()
+    same_industry: list[tuple[float, Stock]] = []  # 只因行业重复被跳过的，按分数顺序
     window = max(prefs.pick_count * 6, 20)
     start = 0
     while len(picks) < prefs.pick_count and start < len(scored):
@@ -157,14 +164,17 @@ def rank(
         start += window
         skip = blocked([s for _, s in batch]) if blocked else set()
         for score, s in batch:
-            if s.code in skip or (s.industry and s.industry in used_industries):
+            if s.code in skip:
                 continue
-            # 理由：按「权重 × 百分位」贡献最大的两项
-            contrib = sorted(weights, key=lambda x: -x[2] * pcts[x[0]][s.code])
-            reasons = [r for m, _, _ in contrib if (r := _reason(m, s, pcts[m][s.code]))][:2]
-            picks.append(Pick(stock=s, score=score, reasons=tuple(reasons)))
+            if s.industry and s.industry in used_industries:
+                same_industry.append((score, s))
+                continue
+            picks.append(make(score, s))
             if s.industry:
                 used_industries.add(s.industry)
             if len(picks) >= prefs.pick_count:
                 break
+    # 行业不够分（例如只关注一两个行业）：剩下的名额按分数从已选行业里补
+    for score, s in same_industry[:prefs.pick_count - len(picks)]:
+        picks.append(make(score, s))
     return picks

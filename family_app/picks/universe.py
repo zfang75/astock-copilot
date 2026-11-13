@@ -35,6 +35,14 @@ class UniverseError(RuntimeError):
     pass
 
 
+def industry_label(name: str) -> str:
+    """页面上显示的行业名：去掉东财标层级的「Ⅱ」「Ⅲ」（「白酒Ⅱ」→「白酒」）。
+
+    只用于显示；筛选与保存仍用原名。2026-11-13 实测 120 个板块名去掉后互不重名。
+    """
+    return name.rstrip("ⅡⅢ").strip() or name
+
+
 @dataclass(frozen=True)
 class Stock:
     code: str

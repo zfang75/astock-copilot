@@ -16,6 +16,7 @@ from family_app.picks.preferences import (
     build_preferences,
 )
 from family_app.picks.scoring import PROFILE_RULES
+from family_app.picks.universe import industry_label
 from family_app.ui import services as svc
 from family_app.ui.auth_routes import LOGOUT_PATH
 from family_app.ui.components import browser_go, safe_page
@@ -42,7 +43,8 @@ def _pick_preferences(user_id: int) -> None:
             st.caption(f"**{RISK_PROFILES[key]}**：{PROFILE_RULES[key]}")
         industries = st.multiselect(
             "关注方向（不选 = 不限行业）", options=options, default=list(prefs.industries),
-            max_selections=MAX_INDUSTRIES, placeholder="选择行业",
+            max_selections=MAX_INDUSTRIES, placeholder="选择行业", format_func=industry_label,
+            select_all=False,  # 自带的「Select all」是英文，且全选等于不选
         )
         if not universe:
             st.caption("行业名单在今天的数据准备好后出现。")

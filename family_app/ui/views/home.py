@@ -8,6 +8,7 @@ import streamlit as st
 from family_app.database import repositories as repo
 from family_app.market.session import describe_market_phase
 from family_app.picks.service import blocked_from_report
+from family_app.picks.universe import industry_label
 from family_app.portfolio.calculations import fmt_pct
 from family_app.ui import nav
 from family_app.ui import services as svc
@@ -98,7 +99,7 @@ def _daily_watch(user_id: int, report) -> None:
         s = p.stock
         head = (
             f'<b>{style.esc(s.name)}</b>（{style.esc(s.code)}）'
-            + (f' <span class="fa-muted">· {style.esc(s.industry)}</span>' if s.industry else "")
+            + (f' <span class="fa-muted">· {style.esc(industry_label(s.industry))}</span>' if s.industry else "")
         )
         price = (
             f'<div class="fa-muted">收盘 {s.price:,.2f} 元 · 一手约 {style.esc(_lot_text(s.price))}</div>'
@@ -117,9 +118,9 @@ def _daily_watch(user_id: int, report) -> None:
 
     note = f"{res.prefs.risk_label}型 · {DAILY_WATCH_NOTE}"
     if res.prefs.industries:
-        note += f" 关注方向：{'、'.join(res.prefs.industries)}。"
+        note += f" 关注方向：{'、'.join(industry_label(i) for i in res.prefs.industries)}。"
     st.caption(note)
-    st.caption(f"数据：{u.source}，{u.trade_date} 收盘。已排除你持有的股票，同一行业最多 1 只。偏好在「我的账户」里修改。")
+    st.caption(f"数据：{u.source}，{u.trade_date} 收盘。已排除你持有的股票，尽量分散到不同行业。偏好在「我的账户」里修改。")
 
 
 def _recent_reports(user_id: int) -> None:
