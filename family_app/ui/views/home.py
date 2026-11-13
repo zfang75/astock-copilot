@@ -1,4 +1,4 @@
-"""首页：持仓总览、风险提醒、自选股、最近报告。"""
+"""首页：持仓总览、风险提醒、今日关注、自选股、最近报告。"""
 
 from __future__ import annotations
 
@@ -7,11 +7,13 @@ import streamlit as st
 
 from family_app.database import repositories as repo
 from family_app.market.session import describe_market_phase
+from family_app.picks.service import blocked_from_report
 from family_app.portfolio.calculations import fmt_pct
 from family_app.ui import nav
 from family_app.ui import services as svc
 from family_app.ui import style
 from family_app.ui.components import bj_time, rating_text, resolve_stock_input, safe_page, status_badge
+from family_app.ui.views import research as research_view
 from family_app.ui.views.history import SELECTED_KEY
 from family_app.ui.views.holdings import summary_metrics
 
@@ -67,6 +69,59 @@ def _watchlist(user_id: int) -> None:
                     st.rerun()
 
 
+DAILY_WATCH_NOTE = "按你的偏好，从市值前 1500 的公司里用规则筛出，是研究候选，不是买入建议。"
+
+
+def _lot_text(price: float) -> str:
+    amount = price * 100
+    return f"{amount / 10000:.1f} 万元" if amount >= 10000 else f"{amount:,.0f} 元"
+
+
+def _daily_watch(user_id: int, report) -> None:
+    picks_svc = svc.services().picks
+    if picks_svc is None:
+        return
+    st.markdown("#### 今日关注")
+    picks_svc.ensure_fresh()
+    res = picks_svc.picks_for(user_id, blocked_industries=blocked_from_report(report))
+    if res.universe is None:
+        if res.error and not res.building:
+            st.caption(f"今天的数据还没取到（{res.error}），稍后会自动再试。")
+        else:
+            st.caption("正在准备今天的数据，大约需要 1 分钟，稍后刷新页面即可看到。")
+        return
+
+    u = res.universe
+    if not res.picks:
+        st.caption("按你现在的偏好没有筛到合适的公司。可以在「我的账户」里放宽条件，例如多选几个关注方向。")
+    for p in res.picks:
+        s = p.stock
+        head = (
+            f'<b>{style.esc(s.name)}</b>（{style.esc(s.code)}）'
+            + (f' <span class="fa-muted">· {style.esc(s.industry)}</span>' if s.industry else "")
+        )
+        price = (
+            f'<div class="fa-muted">收盘 {s.price:,.2f} 元 · 一手约 {style.esc(_lot_text(s.price))}</div>'
+            if s.price else ""
+        )
+        reasons = "".join(f"<li>{style.esc(r)}</li>" for r in p.reasons)
+        st.markdown(
+            f'<div class="fa-card">{head}{price}'
+            + (f'<ul style="margin:6px 0 0 1.1em;padding:0">{reasons}</ul>' if reasons else "")
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+        if st.button(f"研究 {s.name}", key=f"watch_research_{s.code}"):
+            st.session_state[research_view.PREFILL_KEY] = s.code
+            st.switch_page(nav.page("research"))
+
+    note = f"{res.prefs.risk_label}型 · {DAILY_WATCH_NOTE}"
+    if res.prefs.industries:
+        note += f" 关注方向：{'、'.join(res.prefs.industries)}。"
+    st.caption(note)
+    st.caption(f"数据：{u.source}，{u.trade_date} 收盘。已排除你持有的股票，同一行业最多 1 只。偏好在「我的账户」里修改。")
+
+
 def _recent_reports(user_id: int) -> None:
     st.markdown("#### 最近的研究")
     with svc.services().db.session() as sess:
@@ -113,5 +168,6 @@ def render() -> None:
         if len(report.warnings) > 3:
             st.caption(f"还有 {len(report.warnings) - 3} 项，见「风险分析」。")
 
+    _daily_watch(user.id, report)
     _watchlist(user.id)
     _recent_reports(user.id)

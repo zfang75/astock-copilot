@@ -200,3 +200,24 @@ class RememberToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # 只为「我的账户」里显示是哪台设备，截断保存，不用于判断
     user_agent: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+
+
+class PickPreferencesRow(Base):
+    """每日关注的个人偏好。没有这一行时使用 family_app.picks.preferences.DEFAULT_PREFERENCES。"""
+
+    __tablename__ = "pick_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    risk_profile: Mapped[str] = mapped_column(String(16), nullable=False)
+    industries_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    exclude_st: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    exclude_loss: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    exclude_growth_boards: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    max_lot_amount: Mapped[Decimal | None] = mapped_column(DecimalString, nullable=True)
+    pick_count: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow
+    )
+

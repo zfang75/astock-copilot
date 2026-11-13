@@ -12,6 +12,8 @@ from family_app.ui.views.report_view import render_report
 
 VIEW_KEY = "research_view_report_id"
 CONFIRM_KEY = "research_cancel_confirm"
+PREFILL_KEY = "research_prefill_code"
+CODE_INPUT_KEY = "research_code_input"
 
 
 # 时间按 2026-11-13 实测（600519）：简单 255 秒，深度 498 秒，取整后写给家人看
@@ -94,8 +96,10 @@ def _cancel_controls(user_id: int, job, *, running: bool) -> None:
 
 
 def _form(user_id: int) -> None:
+    if PREFILL_KEY in st.session_state:  # 从首页「今日关注」点过来：代码先填好，仍由本人点开始
+        st.session_state[CODE_INPUT_KEY] = st.session_state.pop(PREFILL_KEY)
     with st.form("research_form"):
-        raw = st.text_input("股票代码或名称", placeholder="例如 600519 或 贵州茅台")
+        raw = st.text_input("股票代码或名称", placeholder="例如 600519 或 贵州茅台", key=CODE_INPUT_KEY)
         question = st.text_area(
             "想重点了解的问题（可选）",
             placeholder="例如：这家公司目前有哪些主要风险？",

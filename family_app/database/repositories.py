@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from family_app.database.models import (
+    PickPreferencesRow,
     RememberToken,
     Holding,
     ReportQuestion,
@@ -550,3 +551,56 @@ def count_active_remember_tokens(s: Session, user_id: int, now: datetime | None 
     return s.scalar(select(func.count()).select_from(RememberToken).where(
         RememberToken.user_id == uid, RememberToken.revoked_at.is_(None),
         RememberToken.expires_at > now)) or 0
+
+
+# ---------------------------------------------------------------------------
+# 每日关注偏好
+# ---------------------------------------------------------------------------
+
+
+def get_pick_preferences(s: Session, user_id: int) -> "Preferences":
+    """读取本人的每日关注偏好；从未保存过时返回默认值。"""
+    from family_app.picks.preferences import DEFAULT_PREFERENCES, InvalidPreferences, build_preferences
+
+    uid = _require_user_id(user_id)
+    row = s.get(PickPreferencesRow, uid)
+    if row is None:
+        return DEFAULT_PREFERENCES
+    try:
+        industries = [str(x) for x in json.loads(row.industries_json or "[]")]
+    except (ValueError, TypeError):
+        industries = []
+    try:
+        return build_preferences(
+            risk_profile=row.risk_profile,
+            industries=industries,
+            exclude_st=row.exclude_st,
+            exclude_loss=row.exclude_loss,
+            exclude_growth_boards=row.exclude_growth_boards,
+            max_lot_amount=row.max_lot_amount,
+            pick_count=row.pick_count,
+        )
+    except InvalidPreferences:  # 库里的值被改坏：按默认值显示，不让首页出错
+        return DEFAULT_PREFERENCES
+
+
+def save_pick_preferences(s: Session, user_id: int, prefs: "Preferences") -> None:
+    """保存本人的偏好。``prefs`` 应来自 picks.preferences.build_preferences（已校验）。"""
+    uid = _require_user_id(user_id)
+    values = dict(
+        risk_profile=prefs.risk_profile,
+        industries_json=json.dumps(list(prefs.industries), ensure_ascii=False),
+        exclude_st=prefs.exclude_st,
+        exclude_loss=prefs.exclude_loss,
+        exclude_growth_boards=prefs.exclude_growth_boards,
+        max_lot_amount=prefs.max_lot_amount,
+        pick_count=prefs.pick_count,
+    )
+    row = s.get(PickPreferencesRow, uid)
+    if row is None:
+        s.add(PickPreferencesRow(user_id=uid, **values))
+    else:
+        for name, value in values.items():
+            setattr(row, name, value)
+    s.flush()
+
