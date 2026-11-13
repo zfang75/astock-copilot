@@ -558,3 +558,22 @@ def test_logout_everywhere(family, monkeypatch):
     next(x for x in at.button if x.label == "退出所有设备（包括这台）").click().run()
     assert not at.exception
     assert family.remember.restore(a) is None and family.remember.restore(b) is None
+
+
+def test_research_mode_selector_and_quick_progress(family):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    at = run_view("research", mom, family)
+    radio = next(r for r in at.radio if r.label == "分析模式")
+    assert radio.value == "deep" and set(radio.options) == {"简单分析", "深度分析"}
+    assert "简单分析" in texts(at) and "深度分析" in texts(at)
+    next(t for t in at.text_input if t.label == "股票代码或名称").input("600519")
+    radio.set_value("quick")
+    next(b for b in at.button if b.label == "开始 AI 分析").click().run()
+    assert not at.exception
+    job = family.research.active_job(mom.id)
+    assert job.mode == "quick"
+
+    job.status = "running"
+    job.tracker.mark_stage_done("market", "x")
+    t = texts(run_view("research", mom, family))
+    assert "简单分析" in t and "政策分析" not in t and "解禁监控" not in t

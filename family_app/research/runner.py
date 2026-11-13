@@ -33,6 +33,7 @@ from family_app.market.codes import normalize_stock_code
 from family_app.market.quotes import QuoteService
 from family_app.market.session import beijing_now
 from family_app.research.config import ModelChoice, build_engine_config, load_model_choice
+from family_app.research.modes import ALL_ANALYSTS, DEFAULT_MODE, MODES, ResearchMode, get_mode, models_for
 from family_app.settings import FamilySettings
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,7 @@ class ResearchJob:
     error: str = ""
     meta: dict = field(default_factory=dict)
     cancel_requested: bool = False
+    mode: str = "deep"  # quick / deep，见 family_app/research/modes.py
 
 
 def skip_mootdx_probe() -> None:
@@ -118,10 +120,15 @@ def skip_mootdx_probe() -> None:
     a_stock.disable_mootdx("服务器所在网络连不上通达信协议，部署时设置了 FAMILY_SKIP_MOOTDX=1")
 
 
+ANALYSTS_KEY = "family_selected_analysts"
+
+
 def default_engine_factory(config: dict, callbacks: list) -> Any:
     from tradingagents.graph.trading_graph import TradingAgentsGraph
 
-    return TradingAgentsGraph(debug=False, config=config, callbacks=callbacks)
+    config = dict(config)
+    analysts = config.pop(ANALYSTS_KEY, None) or list(ALL_ANALYSTS)
+    return TradingAgentsGraph(selected_analysts=analysts, debug=False, config=config, callbacks=callbacks)
 
 
 def friendly_error(exc: BaseException) -> str:
@@ -207,7 +214,11 @@ class ResearchRunner:
 
     # ------------------------------------------------------------------ 提交与查询
 
-    def submit(self, user_id: int, code: str, question: str = "", trade_date: date | None = None) -> ResearchJob:
+    def submit(
+        self, user_id: int, code: str, question: str = "", trade_date: date | None = None, mode: str = DEFAULT_MODE,
+    ) -> ResearchJob:
+        if mode not in MODES:
+            raise ResearchError("请选择简单分析或深度分析。")
         try:
             code = normalize_stock_code(code)
         except ValueError as e:
@@ -223,12 +234,14 @@ class ResearchRunner:
                 raise ResearchError("现在排队的研究比较多，请过几分钟再试。")
             self._reserved.add(user_id)
         try:
-            return self._submit_reserved(user_id, code, question, trade_date)
+            return self._submit_reserved(user_id, code, question, trade_date, MODES[mode])
         finally:
             with self._lock:
                 self._reserved.discard(user_id)
 
-    def _submit_reserved(self, user_id: int, code: str, question: str, trade_date: date | None) -> ResearchJob:
+    def _submit_reserved(
+        self, user_id: int, code: str, question: str, trade_date: date | None, mode: ResearchMode,
+    ) -> ResearchJob:
         from web.progress import ProgressTracker
 
         from family_app import quotas
@@ -242,6 +255,7 @@ class ResearchRunner:
         # 默认按北京日期研究「今天」：原版 Web 用主机本地日期，海外晚上会误判成复盘历史
         trade_date = trade_date or now.date()
         quote = self.quotes.get_quote(code)
+        models = models_for(mode, self.models)
         meta = {
             "code": code,
             "stock_name": quote.name,
@@ -255,12 +269,14 @@ class ResearchRunner:
                 "source": quote.source,
                 "note": quote.note,
             },
+            "mode": mode.key,
+            "analysts": list(mode.analysts),
             "models": {
-                "provider": self.models.provider,
-                "deep": self.models.deep_model,
-                "quick": self.models.quick_model,
-                "quick_thinking": self.models.quick_thinking,
-                "deep_thinking": self.models.deep_thinking,
+                "provider": models.provider,
+                "deep": models.deep_model,
+                "quick": models.quick_model,
+                "quick_thinking": models.quick_thinking,
+                "deep_thinking": models.deep_thinking,
             },
             "rating_disclaimer": RATING_DISCLAIMER,
         }
@@ -273,9 +289,9 @@ class ResearchRunner:
                 stock_name=quote.name,
                 trade_date=trade_date,
                 question=question,
-                llm_provider=self.models.provider,
-                deep_model=self.models.deep_model,
-                quick_model=self.models.quick_model,
+                llm_provider=models.provider,
+                deep_model=models.deep_model,
+                quick_model=models.quick_model,
             )
             report_id = report.id
 
@@ -290,6 +306,7 @@ class ResearchRunner:
             tracker=tracker,
             submitted_at=now,
             meta=meta,
+            mode=mode.key,
         )
         with self._lock:
             self._jobs[report_id] = job
@@ -382,7 +399,10 @@ class ResearchRunner:
         trade_date = job.trade_date.isoformat()
 
         try:
-            config = build_engine_config(self.settings, job.user_id, self.models)
+            mode = get_mode(job.mode)
+            config = build_engine_config(self.settings, job.user_id, models_for(mode, self.models))
+            # 交给 default_engine_factory 取出来作为 selected_analysts（不会传进引擎配置）
+            config[ANALYSTS_KEY] = list(mode.analysts)
             graph = self.engine_factory(config, callbacks)
             init_state, args, _ = graph.prepare_graph_run(job.code, trade_date, callbacks=callbacks)
             try:

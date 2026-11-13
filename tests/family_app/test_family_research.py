@@ -550,3 +550,78 @@ def test_cancel_only_own_active_job(env):
     with pytest.raises(ResearchError):
         runner.cancel(1, job.report_id)  # 已结束
     assert job.status == "completed"
+
+
+# ---------------------------------------------------------------------------
+# 简单 / 深度分析
+# ---------------------------------------------------------------------------
+
+
+def test_quick_mode_uses_core_analysts_and_quick_model(env):
+    from family_app.research.runner import ANALYSTS_KEY
+
+    _, db = env
+    runner = make_runner(env)
+    job = runner.submit(1, "600519", mode="quick")
+    assert job.mode == "quick" and job.meta["mode"] == "quick"
+    assert job.meta["analysts"] == ["market", "social", "news", "fundamentals"]
+    assert job.meta["models"]["deep"] == "gpt-5.4-mini"  # 决策也用快速模型
+    with db.session() as s:
+        r = repo.get_report(s, 1, job.report_id)
+    assert (r.deep_model, r.quick_model) == ("gpt-5.4-mini", "gpt-5.4-mini")
+    runner.run_job(job)
+    cfg = FakeEngine.instances[0].config
+    assert cfg[ANALYSTS_KEY] == ["market", "social", "news", "fundamentals"]
+    assert cfg["deep_think_llm"] == "gpt-5.4-mini"
+    with db.session() as s:
+        assert repo.get_report(s, 1, job.report_id).status == "completed"
+
+
+def test_deep_mode_is_default_and_uses_all_analysts(env):
+    from family_app.research.runner import ANALYSTS_KEY
+
+    runner = make_runner(env)
+    job = runner.submit(1, "600519")
+    assert job.mode == "deep" and job.meta["models"]["deep"] == "gpt-5.4"
+    runner.run_job(job)
+    cfg = FakeEngine.instances[0].config
+    assert len(cfg[ANALYSTS_KEY]) == 7 and cfg["deep_think_llm"] == "gpt-5.4"
+
+
+def test_unknown_mode_rejected_without_consuming_quota(env):
+    from family_app import quotas
+
+    _, db = env
+    runner = make_runner(env)
+    with pytest.raises(ResearchError, match="简单分析或深度分析"):
+        runner.submit(1, "600519", mode="turbo")
+    assert quotas.usage_today(db, 1, "research")[0] == 0
+
+
+def test_default_engine_factory_passes_selected_analysts(monkeypatch):
+    from tradingagents.graph import trading_graph
+
+    from family_app.research.runner import ANALYSTS_KEY, default_engine_factory
+
+    seen = {}
+
+    class Fake:
+        def __init__(self, selected_analysts, debug, config, callbacks):
+            seen.update(analysts=selected_analysts, config=config)
+
+    monkeypatch.setattr(trading_graph, "TradingAgentsGraph", Fake)
+    cfg = {"x": 1, ANALYSTS_KEY: ["market", "news"]}
+    default_engine_factory(cfg, [])
+    assert seen["analysts"] == ["market", "news"] and ANALYSTS_KEY not in seen["config"]
+    assert ANALYSTS_KEY in cfg  # 不改调用方的字典
+    default_engine_factory({"x": 1}, [])
+    assert len(seen["analysts"]) == 7
+
+
+def test_quick_mode_deep_thinking_follows_quick_tier():
+    from family_app.research.modes import QUICK, DEEP, models_for
+
+    m = ModelChoice("deepseek", "deepseek-v4-pro", "deepseek-flash", None, "disabled", None)
+    q = models_for(QUICK, m)
+    assert (q.deep_model, q.deep_thinking) == ("deepseek-flash", "disabled")
+    assert models_for(DEEP, m) is m

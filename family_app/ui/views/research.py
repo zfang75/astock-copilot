@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from family_app.research.modes import DEFAULT_MODE, MODES, get_mode
 from family_app.research.runner import ResearchError
 from family_app.ui import services as svc
 from family_app.ui.components import resolve_stock_input, safe_page
@@ -13,11 +14,18 @@ VIEW_KEY = "research_view_report_id"
 CONFIRM_KEY = "research_cancel_confirm"
 
 
-def _stage_list(tracker) -> None:
+# 2026-11-13 实测（600519，DeepSeek）：简单 255 秒 / 估算 0.56 元，深度 498 秒 / 估算 1.20 元（均为高峰价）
+MODE_HINTS = {
+    "quick": "约 4～5 分钟，费用约为深度分析的一半。",
+    "deep": "约 8～10 分钟，A 股特有的政策、游资、解禁信息更全面。",
+}
+
+
+def _stage_list(tracker, stage_ids: list[str]) -> None:
     from web.progress import PIPELINE_STAGES
 
     lines = []
-    for stage in PIPELINE_STAGES:
+    for stage in [s for s in PIPELINE_STAGES if s["id"] in stage_ids]:
         status = tracker.stage_status(stage["id"])
         mark = {"done": "✅", "active": "⏳"}.get(status, "▫️")
         lines.append(f"{mark} {stage['name']}")
@@ -47,10 +55,13 @@ def _progress(user_id: int) -> None:
         return
 
     t = job.tracker
-    done = len(t.completed_stages)
-    st.markdown(f"**正在研究 {name}**（分析日期 {job.trade_date.isoformat()}）")
-    st.progress(done / 12, text=f"已完成 {done}/12 个阶段 · 已用时 {int(t.elapsed // 60)} 分 {int(t.elapsed % 60)} 秒")
-    _stage_list(t)
+    mode = get_mode(job.mode)
+    stages = mode.stage_ids
+    done = len([s for s in t.completed_stages if s in stages])
+    st.markdown(f"**正在研究 {name}**（{mode.label} · 分析日期 {job.trade_date.isoformat()}）")
+    st.progress(done / len(stages),
+                text=f"已完成 {done}/{len(stages)} 个阶段 · 已用时 {int(t.elapsed // 60)} 分 {int(t.elapsed % 60)} 秒")
+    _stage_list(t, stages)
     st.caption(f"模型调用 {t.llm_calls} 次 · 数据工具调用 {t.tool_calls} 次。完整研究一般需要 5～10 分钟，可以先去别的页面，回来再看。")
     _cancel_controls(user_id, job, running=True)
 
@@ -88,8 +99,13 @@ def _form(user_id: int) -> None:
             placeholder="例如：这家公司目前有哪些主要风险？",
             max_chars=500,
         )
+        mode_key = st.radio(
+            "分析模式", options=list(MODES), index=list(MODES).index(DEFAULT_MODE), horizontal=True,
+            format_func=lambda k: MODES[k].label,
+        )
         submitted = st.form_submit_button("开始 AI 分析", type="primary")
-    st.caption("研究会调用 7 位分析师、多空辩论和风控评估，大约需要 5～10 分钟，会消耗模型额度。")
+    st.caption("　".join(f"**{m.label}**：{m.summary}{MODE_HINTS[m.key]}" for m in MODES.values()))
+    st.caption("两种模式都会消耗模型额度，并计入每天的研究次数。")
     if not submitted:
         return
     try:
@@ -98,7 +114,7 @@ def _form(user_id: int) -> None:
         st.error(str(e))
         return
     try:
-        job = svc.services().research.submit(user_id, code, question=question)
+        job = svc.services().research.submit(user_id, code, question=question, mode=mode_key)
     except ResearchError as e:
         st.error(str(e))
         return

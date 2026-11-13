@@ -35,6 +35,13 @@ DeepSeek V4 系列思考模式默认开启、强度 `high`，一次研究约 20 
 `openai_client` 的 `_PASSTHROUGH_KWARGS`）。默认 `None` = 不发送，行为与原来完全一致；
 非 deepseek provider 忽略；其它取值直接报错。只作用于 quick / deep 两档主客户端，`role_llms` 不受影响。
 
+### 家庭版：简单 / 深度分析
+
+研究页新增「分析模式」。简单 = 4 位核心分析师 + 快速模型做决策；深度 = 7 位分析师 + 深度模型做决策（原行为，默认）。
+模式定义在 `family_app/research/modes.py`；研究队列把模式写进报告 meta，并以 `selected_analysts` 传给引擎
+（`default_engine_factory` 从配置里取出 `family_selected_analysts`，不传进引擎配置）。进度条只统计实际参与的阶段，
+报告头部与导出注明模式。`family_benchmark.py research --research-mode quick` 可实测。
+
 ### 家庭版：保持登录（默认 30 天）
 
 此前登录状态只在页面会话里，刷新或重新打开都要输密码。登录页新增「在这台设备上保持登录」（默认勾选）：

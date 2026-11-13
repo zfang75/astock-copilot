@@ -108,7 +108,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1087 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 490 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1093 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 496 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -219,6 +219,10 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
   别改成用 `st.html` 脚本写 Cookie 或 localStorage（页面脚本能读到 = 模型输出里混进的脚本能偷走）。页面只拿一次性交接码。
   数据库只存 SHA-256；令牌的 `created_at` 必须是输密码那一刻，改密 / 停用后才会经 `AuthService.resume` 自动失效。
   别在测试里 import `ui/asgi.py`：构造 `st.App` 会固定进程级脚本目录。
+
+- **研究模式**（`family_app/research/modes.py`）：简单 = 4 位分析师 + 快速模型决策，深度 = 7 位 + 深度模型。
+  分析师名单经配置键 `family_selected_analysts` 交给 `default_engine_factory`，由它转成 `selected_analysts`；
+  自定义 `engine_factory` 时要照样取出，别把这个键传进引擎配置。旧报告没有 `meta.mode`，一律按深度显示。
 
 ### 测试基线（含家庭版）
 干净环境 `pytest tests/`：**0 failed** 才算正常。家庭版测试在 `tests/family_app/`，全部模拟，

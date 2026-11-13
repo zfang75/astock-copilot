@@ -307,7 +307,8 @@ def deepseek_balance() -> dict | None:
 
 
 def research(provider: str, quick: str, deep: str, code: str, base_url: str | None, label: str,
-             quick_thinking: str | None = None, deep_thinking: str | None = None) -> dict:
+             quick_thinking: str | None = None, deep_thinking: str | None = None,
+             research_mode: str = "deep") -> dict:
     from family_app.database import repositories as repo
     from family_app.database.session import Database
     from family_app.research.config import ModelChoice
@@ -335,7 +336,7 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
     balance_before = deepseek_balance() if provider == "deepseek" else None
     started = datetime.now(timezone.utc)
     t = time.time()
-    job = runner.submit(uid, code)
+    job = runner.submit(uid, code, mode=research_mode)
     runner.run_job(job)
     seconds = round(time.time() - t, 1)
 
@@ -345,6 +346,7 @@ def research(provider: str, quick: str, deep: str, code: str, base_url: str | No
     engine = stored.get("engine") or {}
     out: dict[str, Any] = {
         "label": label, "provider": provider, "quick_model": quick, "deep_model": deep, "code": code,
+        "research_mode": research_mode,
         "quick_thinking": quick_thinking or "默认", "deep_thinking": deep_thinking or "默认",
         "skip_mootdx": os.environ.get("FAMILY_SKIP_MOOTDX") == "1",
         "started_utc": started.isoformat(), "seconds": seconds, "status": r.status,
@@ -435,6 +437,7 @@ def main(argv: list[str] | None = None) -> int:
     p2.add_argument("--quick-thinking", choices=["enabled", "disabled"], default=None)
     p2.add_argument("--deep-thinking", choices=["enabled", "disabled"], default=None)
     p2.add_argument("--skip-mootdx", action="store_true", help="跳过通达信探测（等同 FAMILY_SKIP_MOOTDX=1）")
+    p2.add_argument("--research-mode", choices=["quick", "deep"], default="deep", help="简单 / 深度分析")
     for p in (p1, p2):
         p.add_argument("--base-url", default=os.environ.get("BACKEND_URL") or None)
         p.add_argument("--out", default=str(Path(tempfile.gettempdir()) / "family-bench-results"))
@@ -453,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.skip_mootdx:
             os.environ["FAMILY_SKIP_MOOTDX"] = "1"
         result = {"mode": "research", **research(args.provider, args.quick, args.deep, args.code, args.base_url,
-                                                 args.label, args.quick_thinking, args.deep_thinking)}
+                                                 args.label, args.quick_thinking, args.deep_thinking, args.research_mode)}
     path = out_dir / f"{args.mode}-{args.provider}-{stamp}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))

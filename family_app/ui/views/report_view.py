@@ -8,6 +8,7 @@ from family_app.database import repositories as repo
 from family_app.database.models import ResearchReport
 from family_app.research.followup import REPORT_SECTIONS, _get, ask_about_report
 from family_app.research.terms import localize
+from family_app.research.modes import get_mode
 from family_app.research.runner import RATING_DISCLAIMER, friendly_error
 from family_app.ui import services as svc
 from family_app.ui import style
@@ -62,7 +63,7 @@ def _header(report: ResearchReport, meta: dict) -> None:
         title,
         f'<div class="fa-muted">分析日期 {style.esc(report.trade_date.isoformat())} · '
         f'生成于 {style.esc(bj_time(report.completed_at or report.created_at))}（北京时间） · '
-        f'模型 {style.esc(report.deep_model)} / {style.esc(report.quick_model)}</div>{quote_block}',
+        f'{style.esc(get_mode(meta.get("mode")).label)} · 模型 {style.esc(report.deep_model)} / {style.esc(report.quick_model)}</div>{quote_block}',
     )
 
 
@@ -91,6 +92,7 @@ def to_markdown(report: ResearchReport, stored: dict) -> str:
         f"# {name}（{report.code}）研究报告",
         "",
         f"- 分析日期：{report.trade_date.isoformat()}",
+        f"- 分析模式：{get_mode(meta.get('mode')).label}",
         f"- 生成时间：{bj_time(report.completed_at or report.created_at)}（北京时间）",
         f"- 研究开始时的行情：{q.get('price') or '未取到'} 元（{q.get('status_label', '')}，"
         f"行情时间 {q.get('quote_time') or '未知'}，来源 {q.get('source') or '未知'}）",
