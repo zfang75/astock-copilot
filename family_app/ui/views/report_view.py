@@ -52,14 +52,17 @@ def _header(report: ResearchReport, meta: dict) -> None:
             f' <span class="fa-muted">行情时间 {style.esc(q.get("quote_time") or "未知")} · 来源 {style.esc(q.get("source") or "未知")}</span></div>'
             + (f'<div class="fa-muted">{style.esc(q["note"])}</div>' if q.get("note") else "")
         )
-    else:
+    elif report.status == "completed":
         quote = '<div class="fa-muted">研究开始时的行情：暂时没有取到</div>'
+    else:
+        # 没完成的研究不保存当时的行情，不显示这一栏，免得看起来像行情出错
+        quote = ""
+    quote_block = f'<div style="margin-top:8px" class="fa-muted">研究开始时的行情</div>{quote}' if quote else ""
     style.card(
         title,
         f'<div class="fa-muted">分析日期 {style.esc(report.trade_date.isoformat())} · '
         f'生成于 {style.esc(bj_time(report.completed_at or report.created_at))}（北京时间） · '
-        f'模型 {style.esc(report.deep_model)} / {style.esc(report.quick_model)}</div>'
-        f'<div style="margin-top:8px" class="fa-muted">研究开始时的行情</div>{quote}',
+        f'模型 {style.esc(report.deep_model)} / {style.esc(report.quick_model)}</div>{quote_block}',
     )
 
 

@@ -42,6 +42,13 @@ K 线等直接走新浪，省掉每次约 3 分钟的逐台探测。停用后取
 不再是「已尝试全部服务器，请检查网络」——后者会让模型把缺失写成网络故障。停用不随
 `reset_mootdx_client` 或负缓存过期而解除。家庭版用 `FAMILY_SKIP_MOOTDX=1` 触发。
 
+### 家庭版：取消研究
+
+进度页新增「取消研究」（两步确认）。`ResearchRunner.cancel(user_id, report_id)`：排队中立即取消；进行中则置
+`cancel_requested`，由 `raise_error=True` 的 LangChain 回调在下一次模型 / 工具调用前抛出 `ResearchCancelled`，
+流式循环每一步也会检查。不改数据库结构，取消的研究记为「未完成」并写明原因。没完成的研究不再显示
+「研究开始时的行情：暂时没有取到」（它们本来就不保存行情，此前看起来像行情出错）。
+
 ### 测试
 
 - `conftest` 的占位 API key 改为空字符串也替换。照 `.env.example` 复制出的 `.env` 会把

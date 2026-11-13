@@ -52,6 +52,42 @@ class ResearchError(Exception):
     """提交研究失败。消息可直接展示给用户。"""
 
 
+CANCELLED_MESSAGE = "你取消了这次研究。"
+CANCELLED_RUNNING_NOTE = "已经调用过的模型费用不会退回。"
+
+
+class ResearchCancelled(Exception):
+    """用户取消了正在进行的研究。由引擎回调在下一次模型 / 工具调用前抛出。"""
+
+
+def _cancel_check(job: "ResearchJob"):
+    """LangChain 回调：每次调用模型或数据工具之前检查是否已请求取消。
+
+    ``raise_error = True`` 让回调里抛的异常真正中断引擎（默认会被 LangChain 吞掉只记日志）。
+    工具节点可能把工具里的异常转成文字交回模型，所以模型调用前也要查——两处都查，取消在几秒内生效。
+    """
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class CancelCheck(BaseCallbackHandler):
+        raise_error = True
+        run_inline = True
+
+        def _check(self) -> None:
+            if job.cancel_requested:
+                raise ResearchCancelled()
+
+        def on_llm_start(self, *args, **kwargs):
+            self._check()
+
+        def on_chat_model_start(self, *args, **kwargs):
+            self._check()
+
+        def on_tool_start(self, *args, **kwargs):
+            self._check()
+
+    return CancelCheck()
+
+
 @dataclass
 class ResearchJob:
     report_id: int
@@ -65,6 +101,7 @@ class ResearchJob:
     status: str = "queued"  # queued / running / completed / failed
     error: str = ""
     meta: dict = field(default_factory=dict)
+    cancel_requested: bool = False
 
 
 def skip_mootdx_probe() -> None:
@@ -277,6 +314,28 @@ class ResearchRunner:
             pending = [rid for rid in self._order if self._jobs[rid].status in ("queued", "running")]
             return pending.index(job.report_id) if job.report_id in pending else -1
 
+    def cancel(self, user_id: int, report_id: int) -> str:
+        """取消本人排队中或进行中的研究。
+
+        返回 ``"cancelled"``（排队中，立即取消，不会调用模型）或 ``"cancelling"``（进行中，
+        在下一次模型 / 数据工具调用前停止）。别人的任务、不存在、已结束的一律报同一个错误。
+        取消的研究仍计入当天的研究次数。
+        """
+        with self._lock:
+            job = self._jobs.get(report_id)
+            if job is None or job.user_id != user_id or job.status not in ("queued", "running"):
+                raise ResearchError("没有找到进行中的研究，可能已经结束了。")
+            job.cancel_requested = True
+            if job.status == "running":
+                return "cancelling"
+            job.status = "failed"
+            job.error = CANCELLED_MESSAGE
+        # 排队中：worker 取到它时看到状态不是 queued，会直接跳过
+        with self.db.session() as s:
+            repo.fail_report(s, user_id, report_id, error_message=CANCELLED_MESSAGE)
+        job.tracker.mark_error(CANCELLED_MESSAGE)
+        return "cancelled"
+
     def _active_for(self, user_id: int) -> ResearchJob | None:
         for rid in self._order:
             j = self._jobs[rid]
@@ -311,22 +370,27 @@ class ResearchRunner:
 
         tracker = job.tracker
         with self._lock:
+            if job.status != "queued":  # 排队期间被取消
+                return
             job.status = "running"
         skip_mootdx_probe()
         tracker.is_running = True
         tracker.mark_stage_active("market")
         started = utcnow()
         stats = StatsCallbackHandler()
+        callbacks = [stats, _cancel_check(job)]
         trade_date = job.trade_date.isoformat()
 
         try:
             config = build_engine_config(self.settings, job.user_id, self.models)
-            graph = self.engine_factory(config, [stats])
-            init_state, args, _ = graph.prepare_graph_run(job.code, trade_date, callbacks=[stats])
+            graph = self.engine_factory(config, callbacks)
+            init_state, args, _ = graph.prepare_graph_run(job.code, trade_date, callbacks=callbacks)
             try:
                 last: dict = {}
                 done: set[str] = set()
                 for chunk in graph.graph.stream(init_state, **args):
+                    if job.cancel_requested:
+                        raise ResearchCancelled()
                     last = chunk
                     for stage_id, text in _stage_texts(chunk).items():
                         if stage_id not in done:
@@ -343,9 +407,14 @@ class ResearchRunner:
             finally:
                 graph.close_graph_run()
         except Exception as exc:
-            message = friendly_error(exc)
-            # 只记报告编号与异常类型，不记股票代码以外的个人信息
-            logger.exception("研究失败（报告 #%s，%s）", job.report_id, type(exc).__name__)
+            if job.cancel_requested:
+                # 取消后引擎里冒出来的任何异常都按取消处理（工具节点可能把取消包装成别的错误）
+                message = f"{CANCELLED_MESSAGE}{CANCELLED_RUNNING_NOTE}"
+                logger.info("研究已取消（报告 #%s）", job.report_id)
+            else:
+                message = friendly_error(exc)
+                # 只记报告编号与异常类型，不记股票代码以外的个人信息
+                logger.exception("研究失败（报告 #%s，%s）", job.report_id, type(exc).__name__)
             with self.db.session() as s:
                 repo.fail_report(s, job.user_id, job.report_id, error_message=message)
             with self._lock:

@@ -466,3 +466,87 @@ def test_add_question_is_user_scoped(env):
             repo.list_questions(s, 2, job.report_id)
         with pytest.raises(repo.InputError):
             repo.add_question(s, 1, job.report_id, question="  ", answer="x")
+
+
+# ---------------------------------------------------------------------------
+# 取消研究
+# ---------------------------------------------------------------------------
+
+
+def test_cancel_queued_job_never_calls_engine(env):
+    from family_app.research.runner import CANCELLED_MESSAGE
+
+    _, db = env
+    runner = make_runner(env)
+    job = runner.submit(1, "600519")
+    assert runner.cancel(1, job.report_id) == "cancelled"
+    runner.run_job(job)  # worker 之后取到它也不会执行
+    assert FakeEngine.instances == []
+    with db.session() as s:
+        r = repo.get_report(s, 1, job.report_id)
+    assert (r.status, r.error_message) == ("failed", CANCELLED_MESSAGE)
+    assert runner.active_job(1) is None
+    runner.submit(1, "000001")  # 取消后可以马上发起新的研究
+
+
+def test_cancel_running_job_stops_before_next_step(env):
+    from family_app.research.runner import CANCELLED_MESSAGE
+
+    _, db = env
+    holder = {}
+
+    def factory(cfg, cb):
+        engine = FakeEngine(cfg, cb)
+        inner = engine.graph.stream
+
+        def stream(init, **args):
+            for i, chunk in enumerate(inner(init, **args)):
+                yield chunk
+                if i == 0:
+                    assert holder["runner"].cancel(1, holder["job"].report_id) == "cancelling"
+
+        engine.graph.stream = stream
+        return engine
+
+    settings, _ = env
+    runner = ResearchRunner(db, settings, quotes=FakeQuotes(), models=MODELS, engine_factory=factory,
+                            clock=lambda: NOW, start_worker=False)
+    job = runner.submit(1, "600519")
+    holder.update(runner=runner, job=job)
+    runner.run_job(job)
+
+    engine = FakeEngine.instances[0]
+    assert engine.closed and engine.log_states_dict == {}  # 没有走到 finalize
+    with db.session() as s:
+        r = repo.get_report(s, 1, job.report_id)
+    assert r.status == "failed" and r.error_message.startswith(CANCELLED_MESSAGE) and "不会退回" in r.error_message
+    assert job.status == "failed" and runner.active_job(1) is None
+    assert job.tracker.completed_stages == ["market"]
+
+
+def test_cancel_check_callback_interrupts_model_call():
+    from langchain_core.language_models.fake_chat_models import FakeListChatModel
+
+    from family_app.research.runner import ResearchCancelled, ResearchJob, _cancel_check
+
+    job = ResearchJob(1, 1, "600519", "", date(2026, 11, 12), "", tracker=None, submitted_at=NOW)
+    llm = FakeListChatModel(responses=["ok", "ok"])
+    cb = _cancel_check(job)
+    assert llm.invoke("hi", config={"callbacks": [cb]}).content == "ok"
+    job.cancel_requested = True
+    with pytest.raises(ResearchCancelled):
+        llm.invoke("hi", config={"callbacks": [cb]})
+
+
+def test_cancel_only_own_active_job(env):
+    runner = make_runner(env)
+    job = runner.submit(1, "600519")
+    with pytest.raises(ResearchError):
+        runner.cancel(2, job.report_id)  # 别人的
+    with pytest.raises(ResearchError):
+        runner.cancel(1, 999)  # 不存在
+    assert job.status == "queued" and not job.cancel_requested
+    runner.run_job(job)
+    with pytest.raises(ResearchError):
+        runner.cancel(1, job.report_id)  # 已结束
+    assert job.status == "completed"

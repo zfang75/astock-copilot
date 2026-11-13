@@ -108,7 +108,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1047 passed / 14 skipped / **0 failed**（2026-11-12 本地 fork 实测，含家庭版 453 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1053 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 459 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -204,6 +204,10 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
   默认 None = 原行为），家庭版用 `FAMILY_DEEPSEEK_*_THINKING` 设置；`FAMILY_SKIP_MOOTDX=1` 让研究跳过通达信探测
   （`runner.skip_mootdx_probe` → `a_stock.disable_mootdx(reason)`；停用与 5 分钟负缓存分开，`reset_mootdx_client` 不会清掉它，报错写明是按配置停用、缺哪些数据）。关闭思考后结构化输出仍不发
   `tool_choice`（能力表按模型名判断），实测正常；换模型要重跑 `family_benchmark.py probe --thinking disabled`。
+
+- **取消研究**（`ResearchRunner.cancel`）：靠 `_cancel_check` 回调（`raise_error=True`，模型 / 工具调用前检查）和
+  流式循环里的检查两处生效；工具节点会把工具里的异常转成文字交回模型，所以只查工具不够。取消后引擎抛出的任何异常都按取消处理。
+  进度页按钮在 `st.fragment` 里，**别用 `st.rerun(scope="fragment")`**——整页运行时调用会直接报错（AppTest 复现过）。
 
 ### 测试基线（含家庭版）
 干净环境 `pytest tests/`：**0 failed** 才算正常。家庭版测试在 `tests/family_app/`，全部模拟，

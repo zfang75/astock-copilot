@@ -441,3 +441,41 @@ def test_research_progress_page_while_queued_and_running(family):
     assert not at.exception
     assert "正在研究 贵州茅台（600519）" in t and "页面出了点问题" not in t
     assert any("已完成 1/12" in str(p.value) or "已完成 1/12" in str(getattr(p, "text", "")) for p in at.get("progress")) or "已完成 1/12" in t
+
+
+def test_research_cancel_button_needs_confirmation(family):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    dad = logged_in(family, "dad", "family-admin-2026")
+    family.research.submit(dad.id, "000001")
+    job = family.research.submit(mom.id, "600519")  # 排在爸爸后面
+
+    at = run_view("research", mom, family)
+    assert not at.exception
+    next(b for b in at.button if b.label == "取消研究").click().run()
+    assert not at.exception
+    assert "确定要取消这次研究吗" in texts(at)
+    assert job.status == "queued"  # 只点第一下不生效
+
+    next(b for b in at.button if b.label == "继续研究").click().run()
+    assert job.status == "queued" and any(b.label == "取消研究" for b in at.button)
+
+    next(b for b in at.button if b.label == "取消研究").click().run()
+    next(b for b in at.button if b.label == "确定取消").click().run()
+    assert not at.exception
+    assert job.status == "failed" and family.research.active_job(mom.id) is None
+    t = texts(at)
+    assert "你取消了这次研究" in t and any(b.label == "开始 AI 分析" for b in at.button)
+    assert "暂时没有取到" not in "".join(str(m.value) for m in at.markdown)  # 没完成的研究不显示行情栏
+
+
+def test_research_cancel_while_running_shows_cancelling(family):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    job = family.research.submit(mom.id, "600519")
+    job.status = "running"
+    job.tracker.mark_stage_active("market")
+    at = run_view("research", mom, family)
+    next(b for b in at.button if b.label == "取消研究").click().run()
+    assert "已经调用过的模型费用不会退回" in texts(at)
+    next(b for b in at.button if b.label == "确定取消").click().run()
+    assert not at.exception and job.cancel_requested and job.status == "running"
+    assert "正在取消" in texts(run_view("research", mom, family))
