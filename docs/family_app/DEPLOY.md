@@ -75,7 +75,7 @@ docker compose -f docker-compose.family.yml --profile https up -d
    sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw enable
    ```
 
-   云厂商控制台的「安全组」也只放行 22、80、443（443 含 UDP，用于 HTTP/3）。
+   云厂商控制台的「安全组」也只放行 TCP 22、80、443。HTTP/3（UDP 443）已在 Caddyfile 关闭，compose 也不发布 UDP 端口。
    ⚠️ **Docker 发布的端口会绕过 UFW 规则**。本项目的网站容器只绑定 `127.0.0.1:8502`，所以 8502 不会暴露；
    **不要**把 `docker-compose.family.yml` 里的 `"127.0.0.1:8502:8502"` 改成 `"8502:8502"`（有测试把关）。
 3. **Docker**：按 Docker 官方文档安装 Docker Engine 和 compose 插件（apt 仓库方式），并 `sudo systemctl enable docker`，

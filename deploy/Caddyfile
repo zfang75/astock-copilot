@@ -5,6 +5,12 @@
 	# 由 docker-compose.family.yml 生成：设置了 FAMILY_ACME_EMAIL 时是 `email 邮箱`，否则为空。
 	# 直接写 `email {$FAMILY_ACME_EMAIL}` 时邮箱留空会让 Caddy 解析失败（2026-11-13 实测）。
 	{$FAMILY_ACME_GLOBAL}
+
+	# 只用 HTTP/1.1 和 HTTP/2（TCP）。不开 HTTP/3：服务器只开放 TCP 443，
+	# 开着的话 Caddy 会让浏览器去试 UDP 443（Alt-Svc: h3）。
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$FAMILY_DOMAIN} {

@@ -238,3 +238,12 @@ def test_acme_email_is_optional_and_never_defaulted():
     lines = [line.strip() for line in caddy.splitlines()]
     assert "{$FAMILY_ACME_GLOBAL}" in lines
     assert "email {$FAMILY_ACME_EMAIL}" not in lines  # 旧写法：邮箱留空时解析失败
+
+
+def test_only_tcp_published_and_http3_off():
+    """只开放 TCP：Docker 发布的端口绕过 UFW，所以 compose 里不能有 udp；Caddy 也不能广告 HTTP/3。"""
+    compose = (PROJECT_ROOT / "docker-compose.family.yml").read_text(encoding="utf-8")
+    caddy = (PROJECT_ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    assert "/udp\"" not in compose
+    lines = [line.strip() for line in caddy.splitlines()]
+    assert "protocols h1 h2" in lines

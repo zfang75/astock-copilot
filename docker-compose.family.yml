@@ -46,7 +46,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      - "443:443/udp"
+      # 不发布 443/udp：只开放 TCP（HTTP/3 已在 Caddyfile 关闭）。Docker 发布的端口会绕过 UFW。
     environment:
       # 不能用 ${VAR:?} 强制必填：Compose 会对整个文件做替换，未启用 https 时也会报错。
       # 未设置时用 localhost（Caddy 自签证书，仅供本机测试）
