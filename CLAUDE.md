@@ -53,6 +53,9 @@ v0.2.5 起完全移除 akshare 依赖，所有数据通过直连 HTTP API 获取
 ### 东财接口防封限流（v0.2.11 新增，移植自 a-stock-data v3.2）
 `a_stock.py` 里所有指向 `eastmoney.com` 的请求（push2 / push2his / datacenter-web / search-api / np-weblist 共 7 个调用点）统一走节流入口 `_em_get()`：模块级时间戳串行限流（默认间隔 `EM_MIN_INTERVAL=1.0s`，可用同名环境变量覆盖）+ 0.1~0.5s 随机抖动 + 复用 `requests.Session`（Keep-Alive）+ 默认 UA。多 Agent 跑批量分析不再触发东财临时封 IP。**仅东财限流**——mootdx(TCP) / 腾讯 / 新浪 / 同花顺 / 财联社 / 百度 等非东财源不受影响。批量场景可设 `EM_MIN_INTERVAL=1.5~2` 进一步降速。新增东财端点时务必走 `_em_get` 而非裸 `requests.get`。`_em_get` 遇 `ConnectionError`（复用的 Keep-Alive 连接被东财静默关闭）会间隔后重试一次，读超时不重试（本地 fork，2026-11-13）。
 
+**HTTP 日 K（本地 fork，2026-11-13）**：`_sina_kline_fallback` = 新浪（失败重试一次）→ 腾讯日 K。腾讯成交量**科创板是股、其余是手**，
+换算在 `_tencent_volume_multiplier`，别改成统一 ×100（`tests/test_kline_fallback.py` 把关）。
+
 ### 未来函数防护（v0.5.1 新增，改数据层必读）
 历史日期上跑分析时，数据层**不得**把"今天"的数据当成分析日当天的事实——报告里完全
 看不出来，属于静默失败。`a_stock.py` 提供 `_is_historical(curr_date)` 与
@@ -108,7 +111,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1095 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 498 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1107 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 502 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。

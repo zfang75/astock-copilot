@@ -76,12 +76,56 @@ def _rating(report: ResearchReport) -> None:
     )
 
 
+_GENERIC_MISSING_HINT = "数据源这次没有返回结果，下次研究时可能就能取到。"
+_UNREACHABLE_HINT = "数据源暂时无法访问，这类情况常见于网络限制。"
+
+
+def _missing_hint(task: dict) -> str:
+    """给家人看的一句原因。只有能从报错确认原因时才说具体原因，其余用稳妥的说法。"""
+    message = str(task.get("message") or "")
+    if task.get("tool_name") == "get_insider_transactions" and "已停用" in message:
+        return "服务器所在网络连不上通达信，这项数据暂时取不到。"
+    if any(k in message for k in ("Connection aborted", "RemoteDisconnected", "Connection reset", "timed out",
+                                  "Max retries exceeded", "ConnectionError")):
+        return _UNREACHABLE_HINT
+    return _GENERIC_MISSING_HINT
+
+
+def group_missing(engine: dict) -> list[tuple[str, list[str], str]]:
+    """把缺失数据按数据源合并：[(数据名称, [用到它的分析环节], 原因)]。
+
+    同一个数据源会被多位分析师分别调用，每失败一次引擎就记一条；逐条列出来像缺了一大堆，
+    其实通常只是一两个来源取不到（2026-11-13 统计：7 份报告缺失全部来自 4 个来源）。
+    """
+    groups: dict[str, dict] = {}
+    for t in engine.get("missing_data_tasks") or []:
+        if not isinstance(t, dict) or t.get("status") != "active":
+            continue
+        label = t.get("tool_label") or t.get("tool_name") or "未知数据"
+        g = groups.setdefault(label, {"stages": [], "hint": _missing_hint(t)})
+        stage = t.get("stage_label") or ""
+        if stage and stage not in g["stages"]:
+            g["stages"].append(stage)
+        if g["hint"] == _GENERIC_MISSING_HINT:  # 同一来源只要有一条能说清原因，就用那条
+            g["hint"] = _missing_hint(t)
+    return [(label, g["stages"], g["hint"]) for label, g in groups.items()]
+
+
+def missing_data_text(engine: dict) -> str:
+    groups = group_missing(engine)
+    if not groups:
+        return ""
+    lines = [f"这次研究有 {len(groups)} 类数据没有取到，相关分析的依据不完整："]
+    for label, stages, hint in groups:
+        used = f"（{'、'.join(stages)}用到）" if stages else ""
+        lines.append(f"- **{label}**{used}：{hint}")
+    return "\n".join(lines)
+
+
 def _missing_data(engine: dict) -> None:
-    tasks = [t for t in engine.get("missing_data_tasks") or [] if isinstance(t, dict) and t.get("status") == "active"]
-    if not tasks:
-        return
-    items = "、".join(sorted({f"{t.get('stage_label', '')}·{t.get('tool_label', '')}" for t in tasks}))
-    st.warning(f"这次研究有 {len(tasks)} 项数据没有取到（{items}），相关章节的结论依据不完整。")
+    text = missing_data_text(engine)
+    if text:
+        st.warning(text)
 
 
 def to_markdown(report: ResearchReport, stored: dict) -> str:

@@ -721,11 +721,12 @@ def _ths_eps_forecast(code: str) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 
-def _sina_kline_fallback(code: str, start_date: str = None, end_date: str = None) -> pd.DataFrame:
-    """Fetch daily K-line from Sina HTTP API as mootdx fallback.
+# 新浪日 K 偶尔超时 / 连接被重置（香港服务器实测约 1/6 的单次请求失败），而这里一失败整份技术面就没有 K 线。
+# 所以先重试一次新浪，再退到腾讯日 K（同为不复权，价格逐日与新浪一致，2026-11-13 实测）。
+_KLINE_RETRY_DELAY_S = 1.0
 
-    Returns DataFrame with columns: Date, Open, High, Low, Close, Volume.
-    """
+
+def _sina_kline_raw(code: str) -> pd.DataFrame:
     prefix = "sh" if code.startswith("6") else "sz"
     url = (
         "http://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
@@ -740,29 +741,96 @@ def _sina_kline_fallback(code: str, start_date: str = None, end_date: str = None
     r = _requests.get(url, params=params, timeout=15)
     r.raise_for_status()
     data = _json.loads(r.text)
-
     if not data:
         return pd.DataFrame()
-
-    rows = []
-    for item in data:
-        rows.append({
-            "Date": item["day"],
-            "Open": float(item["open"]),
-            "High": float(item["high"]),
-            "Low": float(item["low"]),
-            "Close": float(item["close"]),
-            "Volume": int(item["volume"]),
-        })
-
+    rows = [{
+        "Date": item["day"],
+        "Open": float(item["open"]),
+        "High": float(item["high"]),
+        "Low": float(item["low"]),
+        "Close": float(item["close"]),
+        "Volume": int(item["volume"]),
+    } for item in data]
     df = pd.DataFrame(rows)
     df["Date"] = pd.to_datetime(df["Date"])
+    return df
+
+
+def _tencent_volume_multiplier(code: str) -> int:
+    """腾讯日 K 的成交量单位：科创板（688/689）是「股」，沪深其余板块是「手」（×100 才是股）。
+
+    ⚠️ 2026-11-13 与新浪逐日对照实测：600519 / 000001 / 300750 比值 100，688981 比值 1。
+    统一 ×100 会把科创板量能放大 100 倍，技术面量价分析全错——改这里先跑 test_kline_fallback.py。
+    """
+    return 1 if code.startswith(("688", "689")) else 100
+
+
+def _tencent_kline_raw(code: str) -> pd.DataFrame:
+    """腾讯日 K（不复权），列与新浪相同；成交量换算成「股」。只支持沪深。"""
+    prefix = "sh" if code.startswith("6") else "sz"
+    symbol = f"{prefix}{code}"
+    r = _requests.get(
+        "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+        params={"param": f"{symbol},day,,,800,"},
+        headers={"User-Agent": _UA},
+        timeout=15,
+    )
+    r.raise_for_status()
+    node = (r.json().get("data") or {}).get(symbol) or {}
+    bars = node.get("day") or []
+    if not bars:
+        return pd.DataFrame()
+    mult = _tencent_volume_multiplier(code)
+    rows = [{
+        "Date": b[0],
+        "Open": float(b[1]),
+        "Close": float(b[2]),
+        "High": float(b[3]),
+        "Low": float(b[4]),
+        "Volume": int(round(float(b[5]) * mult)),
+    } for b in bars if len(b) >= 6]
+    df = pd.DataFrame(rows)[["Date", "Open", "High", "Low", "Close", "Volume"]]
+    df["Date"] = pd.to_datetime(df["Date"])
+    return df
+
+
+def _sina_kline_fallback(code: str, start_date: str = None, end_date: str = None) -> pd.DataFrame:
+    """mootdx 之外的 HTTP 日 K：新浪（失败重试一次）→ 腾讯。
+
+    返回列 Date, Open, High, Low, Close, Volume（成交量单位：股）；实际来源写在
+    ``df.attrs["source"]``（"sina" / "tencent"）。都取不到时抛出最后一个错误。
+    名字保留旧称：三处调用方与测试都按这个名字打桩。
+    """
+    df, source, last_error = pd.DataFrame(), "", None
+    for attempt in range(2):
+        try:
+            df = _sina_kline_raw(code)
+            if not df.empty:
+                source = "sina"
+                break
+        except Exception as e:  # 超时 / 连接重置 / 非 JSON
+            last_error = e
+        if attempt == 0:
+            time.sleep(_KLINE_RETRY_DELAY_S)
+    if df.empty:
+        try:
+            df = _tencent_kline_raw(code)
+            if not df.empty:
+                source = "tencent"
+                logger.warning("新浪日 K 两次都没取到（%s），已改用腾讯日 K：%s", last_error, code)
+        except Exception as e:
+            last_error = e
+    if df.empty:
+        if last_error is not None:
+            raise last_error
+        return df
 
     if start_date:
         df = df[df["Date"] >= pd.to_datetime(start_date)]
     if end_date:
         df = df[df["Date"] <= pd.to_datetime(end_date)]
-
+    df = df.reset_index(drop=True)
+    df.attrs["source"] = source
     return df
 
 
@@ -952,10 +1020,10 @@ def get_stock_data(
         try:
             df = _sina_kline_fallback(code, start_date, end_date)
             if df.empty:
-                return "K线数据获取失败：mootdx和新浪备用源均不可用，请检查网络连接"
-            data_source = "sina HTTP (fallback)"
+                return "K线数据获取失败：mootdx、新浪和腾讯备用源均不可用，请检查网络连接"
+            data_source = {"tencent": "tencent HTTP (fallback)"}.get(df.attrs.get("source"), "sina HTTP (fallback)")
         except Exception:
-            return "K线数据获取失败：mootdx和新浪备用源均不可用，请检查网络连接"
+            return "K线数据获取失败：mootdx、新浪和腾讯备用源均不可用，请检查网络连接"
 
     df, supplemented = _supplement_stale_ohlcv_with_sina(code, df, end_date, start_date)
     if supplemented:
