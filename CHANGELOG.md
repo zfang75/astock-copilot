@@ -35,6 +35,13 @@ DeepSeek V4 系列思考模式默认开启、强度 `high`，一次研究约 20 
 `openai_client` 的 `_PASSTHROUGH_KWARGS`）。默认 `None` = 不发送，行为与原来完全一致；
 非 deepseek provider 忽略；其它取值直接报错。只作用于 quick / deep 两档主客户端，`role_llms` 不受影响。
 
+### 新增：`a_stock.disable_mootdx(reason)`
+
+连不上通达信协议的部署环境（香港服务器实测：TCP 能连上，协议层超时或被重置）可显式停用通达信，
+K 线等直接走新浪，省掉每次约 3 分钟的逐台探测。停用后取数报错写明「按配置停用、仅通达信独有的数据缺失」，
+不再是「已尝试全部服务器，请检查网络」——后者会让模型把缺失写成网络故障。停用不随
+`reset_mootdx_client` 或负缓存过期而解除。家庭版用 `FAMILY_SKIP_MOOTDX=1` 触发。
+
 ### 测试
 
 - `conftest` 的占位 API key 改为空字符串也替换。照 `.env.example` 复制出的 `.env` 会把

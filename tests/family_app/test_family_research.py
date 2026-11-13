@@ -146,15 +146,26 @@ def test_skip_mootdx_probe(monkeypatch):
     from family_app.research.runner import skip_mootdx_probe
     from tradingagents.dataflows import a_stock
 
-    monkeypatch.setattr(a_stock, "_mootdx_unavailable_until", 0.0)
+    monkeypatch.setattr(a_stock, "_mootdx_disabled_reason", None)
+    monkeypatch.setattr(a_stock, "_mootdx_client", None)
     monkeypatch.delenv("FAMILY_SKIP_MOOTDX", raising=False)
     skip_mootdx_probe()
-    assert a_stock._mootdx_unavailable_until == 0.0
+    assert a_stock._mootdx_disabled_reason is None
     monkeypatch.setenv("FAMILY_SKIP_MOOTDX", "1")
     skip_mootdx_probe()
-    monkeypatch.setattr(a_stock, "_mootdx_client", None)
-    with pytest.raises(RuntimeError, match="暂不可用"):  # 直接快速失败，不逐台探测
+
+    def no_probe(*a, **k):
+        raise AssertionError("停用后不应再探测通达信服务器")
+
+    monkeypatch.setattr(a_stock, "_reachable_tdx_servers", no_probe)
+    with pytest.raises(RuntimeError, match="已停用.*FAMILY_SKIP_MOOTDX"):
         a_stock._get_mootdx_client()
+    a_stock.reset_mootdx_client()  # 取数出错时会调它；不能把停用一起清掉
+    with pytest.raises(RuntimeError, match="已停用"):
+        a_stock._get_mootdx_client()
+    # 股东数据接口拿到的是说明缺失原因的提示，而不是「检查网络」
+    msg = a_stock.get_insider_transactions("600519")
+    assert "已停用" in msg and "检查网络" not in msg
 
 
 def test_engine_config_isolates_users(env):

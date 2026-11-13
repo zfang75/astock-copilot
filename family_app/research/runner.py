@@ -78,7 +78,7 @@ def skip_mootdx_probe() -> None:
         return
     from tradingagents.dataflows import a_stock
 
-    a_stock._mootdx_unavailable_until = float("inf")
+    a_stock.disable_mootdx("服务器所在网络连不上通达信协议，部署时设置了 FAMILY_SKIP_MOOTDX=1")
 
 
 def default_engine_factory(config: dict, callbacks: list) -> Any:

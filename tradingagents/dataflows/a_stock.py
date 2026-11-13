@@ -325,6 +325,21 @@ _TDX_CANARY_SYMBOL = "600519"
 # 放大成"每个请求卡几十秒"。
 _MOOTDX_RETRY_AFTER_S = 300.0
 _mootdx_unavailable_until = 0.0
+# 由部署方显式停用通达信时的原因（见 `disable_mootdx`）。与上面的负缓存分开：
+# 负缓存会过期、会被 `reset_mootdx_client` 清掉，停用不会。
+_mootdx_disabled_reason: str | None = None
+
+
+def disable_mootdx(reason: str) -> None:
+    """本进程内不再使用通达信，直接走新浪等 HTTP 数据源。
+
+    给连不上通达信协议的部署环境用（海外 / 香港服务器实测：TCP 能连上，协议层超时或被重置），
+    省掉每次研究约 3 分钟的逐台探测。取数失败时的报错写明是按配置停用、缺了哪些数据，
+    不会让模型误以为是网络故障。
+    """
+    global _mootdx_disabled_reason, _mootdx_client
+    _mootdx_disabled_reason = reason.strip() or "已按配置停用"
+    _mootdx_client = None
 
 # ⚠️ 曾经加过「连续 N 台协议失败就停手」的提前退出，已移除：三台远端拒绝**证明不了**
 # 本地网络封了协议，而列表里靠后的服务器完全可能是好的。提前收手会让那台可用服务器
@@ -457,6 +472,13 @@ def _get_mootdx_client():
     global _mootdx_client, _mootdx_unavailable_until
     if _mootdx_client is not None:
         return _mootdx_client
+
+    if _mootdx_disabled_reason:
+        raise RuntimeError(
+            "通达信（mootdx）在本环境已停用：%s。本次不连接通达信，K 线等数据改用新浪；"
+            "只有通达信提供的数据（如 F10 股东研究）本次缺失，不代表该公司没有相关事项。"
+            % _mootdx_disabled_reason
+        )
 
     now = time.time()
     if now < _mootdx_unavailable_until:
