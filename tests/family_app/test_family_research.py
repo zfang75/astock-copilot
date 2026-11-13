@@ -163,9 +163,13 @@ def test_skip_mootdx_probe(monkeypatch):
     a_stock.reset_mootdx_client()  # 取数出错时会调它；不能把停用一起清掉
     with pytest.raises(RuntimeError, match="已停用"):
         a_stock._get_mootdx_client()
-    # 股东数据接口拿到的是说明缺失原因的提示，而不是「检查网络」
+    # 东财备用源也取不到时：报错说明通达信是按配置停用的，而不是「检查网络」（测试不联网）
+    def em_down(*a, **k):
+        raise ConnectionError("eastmoney blocked")
+
+    monkeypatch.setattr(a_stock, "_eastmoney_datacenter", em_down)
     msg = a_stock.get_insider_transactions("600519")
-    assert "已停用" in msg and "检查网络" not in msg
+    assert "已停用" in msg and "检查网络" not in msg and "东财数据中心备用源也不可用" in msg
 
 
 def test_engine_config_isolates_users(env):

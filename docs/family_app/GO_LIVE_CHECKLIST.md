@@ -8,7 +8,7 @@
 
 | # | 检查 | 状态 | 依据 |
 |---|---|---|---|
-| 1.1 | 全量测试 0 failed | ✅ | 1108 passed / 14 skipped / 0 failed（跳过的是未安装的可选依赖） |
+| 1.1 | 全量测试 0 failed | ✅ | 1114 passed / 14 skipped / 0 failed（跳过的是未安装的可选依赖） |
 | 1.2 | 跟踪的文件里没有密钥、数据库、用户数据、备份 | ✅ | `git ls-files` 逐类检查；命中的只有模板与代码 |
 | 1.3 | 完整 git 历史里没有密钥 | ✅ | 扫描 `sk-…`、私钥、`*_API_KEY=<值>`：无 |
 | 1.4 | `.gitignore` 覆盖 `.env` 及变体、`family_data/`、`offsite-backups/`、`backup.log` | ✅ | 有测试把关 |

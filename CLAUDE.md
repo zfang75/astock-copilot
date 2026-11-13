@@ -56,6 +56,10 @@ v0.2.5 起完全移除 akshare 依赖，所有数据通过直连 HTTP API 获取
 **HTTP 日 K（本地 fork，2026-11-13）**：`_sina_kline_fallback` = 新浪（失败重试一次）→ 腾讯日 K。腾讯成交量**科创板是股、其余是手**，
 换算在 `_tencent_volume_multiplier`，别改成统一 ×100（`tests/test_kline_fallback.py` 把关）。
 
+**资金流 / 股东数据备用源（本地 fork，2026-11-13）**：`get_fund_flow` 历史段东财**出错**才改用新浪（空数据不切换，否则复盘早期日期会错误地换源）；
+新浪与东财大小单口径不同，**不能混用或相互比较**。`get_insider_transactions` 通达信失败时改用 `_em_shareholder_summary`（东财数据中心四张报表）。
+两处测试都要打桩 `_em_get` / `_eastmoney_datacenter` / `_requests.get`，否则会真的联网（`tests/test_flow_holder_fallback.py`）。
+
 ### 未来函数防护（v0.5.1 新增，改数据层必读）
 历史日期上跑分析时，数据层**不得**把"今天"的数据当成分析日当天的事实——报告里完全
 看不出来，属于静默失败。`a_stock.py` 提供 `_is_historical(curr_date)` 与
@@ -111,7 +115,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1108 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 503 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1114 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 503 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。

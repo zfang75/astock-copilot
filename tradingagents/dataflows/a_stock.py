@@ -1884,7 +1884,99 @@ def get_insider_transactions(
         return header + text
 
     except Exception as e:
-        return f"Error retrieving insider/shareholder data for {code}: {str(e)}"
+        # 通达信不可用（例如服务器所在网络连不上、或按配置停用）时，改用东财数据中心
+        try:
+            return _em_shareholder_summary(code)
+        except Exception as em_error:
+            return (f"Error retrieving insider/shareholder data for {code}: {str(e)}"
+                    f"；东财数据中心备用源也不可用（{em_error}）")
+
+
+def _em_day(value) -> str:
+    return str(value or "")[:10]
+
+
+def _em_shareholder_summary(code: str) -> str:
+    """东财数据中心的股东信息（通达信 F10 股东研究的备用源）。
+
+    包括：股东户数变化、最新一期十大流通股东、股东增减持、高管持股变动。
+    数据截至**获取时**（接口只给最新值，没有历史时点版本），正文里写明获取日期。
+    任何一段为空都照常输出说明；四段全空才算失败（抛出，交给调用方报缺失）。
+    """
+    secucode = f"{code}.{'SH' if code.startswith('6') else 'SZ'}"
+    out = [
+        f"# Shareholder Research for {code} (A-stock)",
+        "# Note: A-stock equivalent of insider transactions",
+        "# Data source: 东财数据中心（通达信不可用时的备用源）",
+        f"# Data retrieved on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}（均为获取时最新披露）",
+        "",
+    ]
+    got_any = False
+
+    holders = _eastmoney_datacenter("RPT_HOLDERNUM_DET", filter_str=f'(SECURITY_CODE="{code}")',
+                                    page_size=4, sort_columns="END_DATE")
+    out.append("## 股东户数（最近 4 期）")
+    if holders:
+        got_any = True
+        for h in holders:
+            ratio = h.get("HOLDER_NUM_RATIO")
+            avg = h.get("AVG_HOLD_NUM")
+            out.append(
+                f"  {_em_day(h.get('END_DATE'))}: {h.get('HOLDER_NUM')} 户"
+                + (f"，较上期 {ratio:+.2f}%" if isinstance(ratio, (int, float)) else "")
+                + (f"，户均 {avg:,.0f} 股" if isinstance(avg, (int, float)) else "")
+            )
+    else:
+        out.append("  （无数据）")
+
+    free = _eastmoney_datacenter("RPT_F10_EH_FREEHOLDERS", filter_str=f'(SECUCODE="{secucode}")',
+                                 page_size=30, sort_columns="END_DATE")
+    out.append("\n## 十大流通股东（最新一期）")
+    if free:
+        got_any = True
+        latest = _em_day(free[0].get("END_DATE"))
+        out.append(f"  报告期 {latest}")
+        for f in sorted((x for x in free if _em_day(x.get("END_DATE")) == latest),
+                        key=lambda x: x.get("HOLDER_RANK") or 99)[:10]:
+            ratio = f.get("FREE_HOLDNUM_RATIO")
+            out.append(
+                f"  {f.get('HOLDER_RANK')}. {f.get('HOLDER_NAME')}：{f.get('HOLD_NUM')} 股"
+                + (f"（占流通股 {ratio:.2f}%）" if isinstance(ratio, (int, float)) else "")
+                + f"，较上期 {f.get('HOLD_NUM_CHANGE') or '-'}"
+            )
+    else:
+        out.append("  （无数据）")
+
+    changes = _eastmoney_datacenter("RPT_SHARE_HOLDER_INCREASE", filter_str=f'(SECURITY_CODE="{code}")',
+                                    page_size=10, sort_columns="NOTICE_DATE")
+    out.append("\n## 股东增减持（最近 10 条公告）")
+    if changes:
+        got_any = True
+        for c in changes:
+            out.append(
+                f"  公告 {_em_day(c.get('NOTICE_DATE'))}：{c.get('HOLDER_NAME')} {c.get('DIRECTION') or ''}"
+                f" {c.get('CHANGE_NUM')} 万股（占总股本 {c.get('CHANGE_RATE')}%），"
+                f"变动期间 {_em_day(c.get('START_DATE'))}~{_em_day(c.get('END_DATE'))}"
+            )
+    else:
+        out.append("  （近期没有股东增减持公告）")
+
+    execs = _eastmoney_datacenter("RPT_EXECUTIVE_HOLD_DETAILS", filter_str=f'(SECURITY_CODE="{code}")',
+                                  page_size=10, sort_columns="CHANGE_DATE")
+    out.append("\n## 董监高持股变动（最近 10 条）")
+    if execs:
+        got_any = True
+        for x in execs:
+            out.append(
+                f"  {_em_day(x.get('CHANGE_DATE'))}：{x.get('PERSON_NAME')}（{x.get('POSITION_NAME') or '-'}）"
+                f" 变动 {x.get('CHANGE_SHARES')} 股，均价 {x.get('AVERAGE_PRICE')}，原因 {x.get('CHANGE_REASON') or '-'}"
+            )
+    else:
+        out.append("  （没有董监高持股变动记录）")
+
+    if not got_any:
+        raise RuntimeError("东财数据中心四项股东数据均为空")
+    return "\n".join(out)
 
 
 # ---- 10. get_profit_forecast ----
@@ -2328,6 +2420,34 @@ def get_concept_blocks(
 # ---- 14. get_fund_flow ----
 
 
+_SINA_FLOW_URL = (
+    "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/MoneyFlow.ssl_qsfx_lscjfb"
+)
+
+
+def _sina_fund_flow_history(code: str, limit: int) -> list[tuple[str, float, float, float, float, float]]:
+    """新浪逐日资金流（新的在前）→ [(日期, 主力, 超大单, 大单, 中单, 小单)]，单位元。
+
+    新浪的 r0 / r1 / r2 / r3 是特大单 / 大单 / 中单 / 小单的净额，主力 = 特大单 + 大单。
+    ⚠️ 新浪与东财对大小单的划分规则不同，同一天的数可以差好几倍（2026-11-13 茅台：东财主力
+    +2.9 亿，新浪 +7.4 亿），所以两家**不能混用、不能互相比较**，只能各自看方向和趋势。
+    """
+    prefix = "sh" if code.startswith("6") else "sz"
+    r = _requests.get(
+        _SINA_FLOW_URL,
+        params={"page": 1, "num": limit, "sort": "opendate", "asc": 0, "daima": f"{prefix}{code}"},
+        headers={"User-Agent": _UA},
+        timeout=15,
+    )
+    r.raise_for_status()
+    rows = []
+    for item in _json.loads(r.text) or []:
+        r0, r1 = float(item.get("r0_net") or 0), float(item.get("r1_net") or 0)
+        rows.append((str(item["opendate"])[:10], r0 + r1, r0, r1,
+                     float(item.get("r2_net") or 0), float(item.get("r3_net") or 0)))
+    return rows
+
+
 def get_fund_flow(
     ticker: Annotated[str, "A-stock code"],
     curr_date: Annotated[str, "Date YYYY-MM-DD"],
@@ -2342,6 +2462,9 @@ def get_fund_flow(
 
     V0.2.7: replaced 百度 PAE (fundflow/fundsortlist, offline since 2026-05)
     with 东财 push2 fund flow API.
+    本地 fork（2026-11-13）：东财对部分云服务器 IP 屏蔽资金流接口（连接被关闭），
+    历史段**出错**时改用新浪逐日资金流；东财正常返回空数据时不切换，照常说明「未能取到」。
+    实时分钟段出错不再拖垮整个工具。
     """
     code = _normalize_ticker(ticker)
     secid = f"1.{code}" if code.startswith("6") else f"0.{code}"
@@ -2360,6 +2483,7 @@ def get_fund_flow(
             f"那是今天的盘中数据，不是 {curr_date} 当天的。）\n"
         )
 
+    realtime_error = None
     try:
         # Realtime minute-level fund flow
         url_rt = "https://push2.eastmoney.com/api/qt/stock/fflow/kline/get"
@@ -2373,112 +2497,138 @@ def get_fund_flow(
             r = _em_get(url_rt, params=params_rt, timeout=10)
             d = r.json()
             klines = d.get("data", {}).get("klines", [])
+    except Exception as e:  # 东财屏蔽时这里先失败；不能因此连历史段的备用源都不试
+        klines, realtime_error = [], e
 
-        if klines:
+    if klines:
+        lines.append(
+            "## Realtime Minute Flow "
+            "(主力/小单/中单/大单/超大单 净流入, 元)"
+        )
+        for line in klines[-10:]:
+            parts = line.split(",")
+            if len(parts) >= 6:
+                lines.append(
+                    f"  {parts[0]}: "
+                    f"主力={float(parts[1])/1e4:.0f}万 "
+                    f"大单={float(parts[4])/1e4:.0f}万 "
+                    f"超大单={float(parts[5])/1e4:.0f}万"
+                )
+
+        last_parts = klines[-1].split(",")
+        if len(last_parts) >= 2:
+            main_net = float(last_parts[1])
             lines.append(
-                "## Realtime Minute Flow "
-                "(主力/小单/中单/大单/超大单 净流入, 元)"
+                f"\nClose: 主力净流入={main_net/1e4:.0f}万元"
             )
-            for line in klines[-10:]:
-                parts = line.split(",")
-                if len(parts) >= 6:
-                    lines.append(
-                        f"  {parts[0]}: "
-                        f"主力={float(parts[1])/1e4:.0f}万 "
-                        f"大单={float(parts[4])/1e4:.0f}万 "
-                        f"超大单={float(parts[5])/1e4:.0f}万"
-                    )
-
-            last_parts = klines[-1].split(",")
-            if len(last_parts) >= 2:
-                main_net = float(last_parts[1])
+            if main_net > 0:
                 lines.append(
-                    f"\nClose: 主力净流入={main_net/1e4:.0f}万元"
+                    "Signal: Net main force INFLOW (bullish)"
                 )
-                if main_net > 0:
-                    lines.append(
-                        "Signal: Net main force INFLOW (bullish)"
-                    )
-                elif main_net < 0:
-                    lines.append(
-                        "Signal: Net main force OUTFLOW (bearish)"
-                    )
-        else:
-            lines.append(
-                "No realtime fund flow (non-trading hours or holiday)"
-            )
-
-        # Historical daily fund flow (push2his)
-        if include_history:
-            url_hist = (
-                "https://push2his.eastmoney.com"
-                "/api/qt/stock/fflow/daykline/get"
-            )
-            # 接口返回的是"从今天回溯 lmt 个交易日"，没有 end_date 参数。复盘一个
-            # 较早的日期时，若仍只要 20 天，过滤后会**一行不剩**——把"数据不对"
-            # 变成"没有数据"，比不过滤更糟。按分析日与今天的间隔把窗口放大到能
-            # 覆盖到那一段（上限 500，够回溯约两年）。
-            hist_limit = 20
-            if historical:
-                gap_days = (_market_today() - datetime.strptime(
-                    str(curr_date)[:10], "%Y-%m-%d").date()).days
-                # 日历日 → 交易日约 ×0.7，再多留 20 天余量
-                hist_limit = min(500, 20 + int(gap_days * 0.7) + 20)
-            params_hist = {
-                "secid": secid, "lmt": hist_limit, "klt": 101,
-                "fields1": "f1,f2,f3,f7",
-                "fields2": "f51,f52,f53,f54,f55,f56,f57",
-            }
-            rh = _em_get(url_hist, params=params_hist, timeout=10)
-            dh = rh.json()
-            hist_klines = dh.get("data", {}).get("klines", [])
-
-            # 逐行按分析日截断：接口返回的是"从今天回溯 20 个交易日"，
-            # 在历史日期上直接打印等于把未来的资金流喂给模型（未来函数）。
-            if historical:
-                cutoff = str(curr_date)[:10]
-                hist_klines = [
-                    k for k in hist_klines if k.split(",")[0][:10] <= cutoff
-                ]
-                # 窗口是为了"够回溯到分析日"才放大的，过滤完要裁回承诺的 20 个交易日。
-                # 不裁的话，复盘 90 天前会返回约 40 行——既改变了请求的趋势窗口，
-                # 又把每次情绪工具的返回体撑大一倍。
-                hist_klines = hist_klines[-20:]
-
-            if historical and not hist_klines:
-                # 说清楚是"这个日期取不到"，而不是让正文里凭空少一段
+            elif main_net < 0:
                 lines.append(
-                    f"\n## Historical Daily Fund Flow\n"
-                    f"（{str(curr_date)[:10]} 及之前的资金流未能取到：该接口只提供"
-                    f"从今天回溯的窗口，分析日过早时可能已超出可回溯范围。）"
+                    "Signal: Net main force OUTFLOW (bearish)"
                 )
-            elif hist_klines:
-                lines.append(
-                    f"\n## Historical Daily Fund Flow "
-                    f"(last {len(hist_klines)} trading days"
-                    + (f", 截至 {str(curr_date)[:10]}" if historical else "")
-                    + ")"
-                )
-                lines.append(
-                    "Date | 主力净流入(万) | 大单(万) "
-                    "| 中单(万) | 小单(万) | 超大单(万)"
-                )
-                for line in hist_klines:
-                    parts = line.split(",")
-                    if len(parts) >= 6:
-                        lines.append(
-                            f"  {parts[0]} "
-                            f"| main={float(parts[1])/1e4:.0f} "
-                            f"| large={float(parts[4])/1e4:.0f} "
-                            f"| mid={float(parts[3])/1e4:.0f} "
-                            f"| small={float(parts[2])/1e4:.0f} "
-                            f"| super={float(parts[5])/1e4:.0f}"
-                        )
+    elif realtime_error is not None:
+        lines.append("（东财实时分钟资金流暂时取不到。）")
+    else:
+        lines.append(
+            "No realtime fund flow (non-trading hours or holiday)"
+        )
 
+    if not include_history:
+        if realtime_error is not None:
+            return f"Error fetching fund flow for {code}: {str(realtime_error)}"
         return "\n".join(lines)
 
-    except Exception as e:
-        return f"Error fetching fund flow for {code}: {str(e)}"
+    # Historical daily fund flow (push2his)
+    # 接口返回的是"从今天回溯 lmt 个交易日"，没有 end_date 参数。复盘一个
+    # 较早的日期时，若仍只要 20 天，过滤后会**一行不剩**——把"数据不对"
+    # 变成"没有数据"，比不过滤更糟。按分析日与今天的间隔把窗口放大到能
+    # 覆盖到那一段（上限 500，够回溯约两年）。
+    hist_limit = 20
+    if historical:
+        gap_days = (_market_today() - datetime.strptime(
+            str(curr_date)[:10], "%Y-%m-%d").date()).days
+        # 日历日 → 交易日约 ×0.7，再多留 20 天余量
+        hist_limit = min(500, 20 + int(gap_days * 0.7) + 20)
+
+    # 统一成 (日期, 主力, 超大单, 大单, 中单, 小单)，旧到新
+    hist_rows: list[tuple[str, float, float, float, float, float]] = []
+    hist_source = "东财"
+    try:
+        url_hist = (
+            "https://push2his.eastmoney.com"
+            "/api/qt/stock/fflow/daykline/get"
+        )
+        params_hist = {
+            "secid": secid, "lmt": hist_limit, "klt": 101,
+            "fields1": "f1,f2,f3,f7",
+            "fields2": "f51,f52,f53,f54,f55,f56,f57",
+        }
+        rh = _em_get(url_hist, params=params_hist, timeout=10)
+        dh = rh.json()
+        for k in dh.get("data", {}).get("klines", []):
+            parts = k.split(",")
+            if len(parts) >= 6:
+                # 东财顺序：日期, 主力, 小单, 中单, 大单, 超大单
+                hist_rows.append((parts[0][:10], float(parts[1]), float(parts[5]),
+                                  float(parts[4]), float(parts[3]), float(parts[2])))
+    except Exception as em_error:
+        try:
+            hist_rows = list(reversed(_sina_fund_flow_history(code, hist_limit)))
+            hist_source = "新浪"
+            logger.warning("东财日级资金流不可用（%s），已改用新浪：%s", em_error, code)
+        except Exception as sina_error:
+            return (f"Error fetching fund flow for {code}: 东财不可用（{em_error}）；"
+                    f"新浪备用源也不可用（{sina_error}）")
+
+    # 逐行按分析日截断：接口返回的是"从今天回溯"的窗口，
+    # 在历史日期上直接打印等于把未来的资金流喂给模型（未来函数）。
+    if historical:
+        cutoff = str(curr_date)[:10]
+        hist_rows = [row for row in hist_rows if row[0] <= cutoff]
+    # 窗口是为了"够回溯到分析日"才放大的，过滤完要裁回承诺的 20 个交易日。
+    # 不裁的话，复盘 90 天前会返回约 40 行——既改变了请求的趋势窗口，
+    # 又把每次情绪工具的返回体撑大一倍。
+    hist_rows = hist_rows[-20:]
+
+    if hist_source == "新浪":
+        lines[1] = "# Source: 新浪财经逐日资金流（东财不可用时的备用源）"
+        lines.append(
+            "\n⚠️ 下面的日级资金流来自新浪：新浪与东财划分大小单的规则不同，金额可能相差数倍，"
+            "只能看方向和趋势，不要与其他来源的资金流数字直接比较。"
+        )
+
+    if historical and not hist_rows:
+        # 说清楚是"这个日期取不到"，而不是让正文里凭空少一段
+        lines.append(
+            f"\n## Historical Daily Fund Flow\n"
+            f"（{str(curr_date)[:10]} 及之前的资金流未能取到：该接口只提供"
+            f"从今天回溯的窗口，分析日过早时可能已超出可回溯范围。）"
+        )
+    elif hist_rows:
+        lines.append(
+            f"\n## Historical Daily Fund Flow "
+            f"(last {len(hist_rows)} trading days"
+            + (f", 截至 {str(curr_date)[:10]}" if historical else "")
+            + f", 来源 {hist_source})"
+        )
+        lines.append(
+            "Date | 主力净流入(万) | 大单(万) "
+            "| 中单(万) | 小单(万) | 超大单(万)"
+        )
+        for day, main, super_, large, mid, small in hist_rows:
+            lines.append(
+                f"  {day} "
+                f"| main={main/1e4:.0f} "
+                f"| large={large/1e4:.0f} "
+                f"| mid={mid/1e4:.0f} "
+                f"| small={small/1e4:.0f} "
+                f"| super={super_/1e4:.0f}"
+            )
+
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
