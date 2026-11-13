@@ -7,6 +7,7 @@ import streamlit as st
 
 from family_app.database import repositories as repo
 from family_app.market.session import describe_market_phase
+from family_app.picks.scoring import growth_note
 from family_app.picks.service import blocked_from_report
 from family_app.picks.universe import industry_label
 from family_app.portfolio.calculations import fmt_pct
@@ -106,9 +107,11 @@ def _daily_watch(user_id: int, report) -> None:
             if s.price else ""
         )
         reasons = "".join(f"<li>{style.esc(r)}</li>" for r in p.reasons)
+        note = growth_note(p)
         st.markdown(
             f'<div class="fa-card">{head}{price}'
             + (f'<ul style="margin:6px 0 0 1.1em;padding:0">{reasons}</ul>' if reasons else "")
+            + (f'<div class="fa-muted" style="margin-top:4px">💡 {style.esc(note)}</div>' if note else "")
             + "</div>",
             unsafe_allow_html=True,
         )

@@ -125,6 +125,24 @@ def _reason(metric: str, s: Stock, pct: float) -> str | None:
     return None
 
 
+BIG_GROWTH_PCT = 300.0
+
+
+def growth_note(p: "Pick") -> str | None:
+    """理由里显示的营收或净利同比达到 300% 时的提示：这类数字多半来自上年同期基数很低。
+
+    只看显示出来的那几项，免得提示一个页面上看不到的数字。
+    """
+    shown = []
+    if any(r.startswith("净利润同比") for r in p.reasons):
+        shown.append(p.stock.profit_yoy)
+    if any(r.startswith("营收同比") for r in p.reasons):
+        shown.append(p.stock.revenue_yoy)
+    if any(v is not None and v >= BIG_GROWTH_PCT for v in shown):
+        return "增幅特别大，多半是因为上年同期基数很低，不代表以后能保持这样的速度。"
+    return None
+
+
 def rank(
     stocks: Iterable[Stock],
     prefs: Preferences,

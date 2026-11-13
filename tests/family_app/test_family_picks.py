@@ -614,3 +614,26 @@ def test_account_industry_select_has_no_english_select_all(family, tmp_path):
     at = run_view("account", mom, family)
     ms = next(m for m in at.multiselect if m.label.startswith("关注方向"))
     assert ms.proto.select_all == 0
+
+
+def test_growth_note_only_for_shown_big_growth():
+    from family_app.picks.scoring import Pick, growth_note
+
+    s = mk("600001", profit=32399.9, rev=50.0)
+    assert "上年同期基数很低" in growth_note(Pick(s, 1.0, ("净利润同比 +32399.9%（2026 三季报）",)))
+    assert growth_note(Pick(mk("600001", rev=300.0), 1.0, ("营收同比 +300.0%",))) is not None
+    assert growth_note(Pick(mk("600001", profit=299.9), 1.0, ("净利润同比 +299.9%",))) is None
+    # 页面上没显示增速（稳健型的理由是市盈率、市值）就不提示
+    assert growth_note(Pick(s, 1.0, ("市盈率 15.0 倍，低于候选中 90% 的公司",))) is None
+
+
+def test_home_shows_growth_note(family, tmp_path):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    with family.db.session() as sess:
+        repo.save_pick_preferences(sess, mom.id, build_preferences(risk_profile="growth"))
+    s = with_picks(family, tmp_path)
+    s.ensure_fresh()
+    s._universe = small_universe(stocks=[mk("600001", industry="甲", profit=500.0, rev=20.0),
+                                         mk("600002", industry="乙", profit=10.0, rev=5.0)])
+    t = texts(run_view("home", mom, family))
+    assert t.count("多半是因为上年同期基数很低") == 1
