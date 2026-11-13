@@ -41,12 +41,31 @@ def test_reasons_only_claim_what_the_error_shows():
     assert "通达信" not in rv.group_missing(other)[0][2]
 
 
-def test_text_and_empty():
-    text = rv.missing_data_text(ENGINE)
-    assert text.startswith("这次研究有 3 类数据没有取到")
-    assert text.count("\n- ") == 3 and "（游资追踪、情绪分析用到）" in text
-    assert rv.missing_data_text({}) == "" and rv.missing_data_text({"missing_data_tasks": [
-        task("基本面", "get_fundamentals", "基本面", "x", status="resolved")]}) == ""
+def test_summary_is_one_line_and_details_are_separate():
+    summary = rv.missing_data_summary(ENGINE)
+    assert summary == "部分数据未取到：个股资金流、股东/内部人交易、技术指标，相关分析仅供参考。"
+    assert "\n" not in summary
+    details = rv.missing_data_details(ENGINE)
+    assert len(details) == 3 and details[0] == "**个股资金流**（游资追踪、情绪分析）：数据源暂时无法访问。"
+    resolved_only = {"missing_data_tasks": [task("基本面", "get_fundamentals", "基本面", "x", status="resolved")]}
+    assert rv.missing_data_summary({}) == "" and rv.missing_data_summary(resolved_only) == ""
+    assert rv.missing_data_details(resolved_only) == []
+
+
+def test_reasons_are_collapsed_by_default():
+    from streamlit.testing.v1 import AppTest
+
+    def page():
+        from family_app.ui.views import report_view as rv2
+        from tests.family_app.test_family_missing_data import ENGINE as eng
+
+        rv2._missing_data(eng)
+
+    at = AppTest.from_function(page).run()
+    assert not at.exception
+    assert len(at.warning) == 1 and at.warning[0].value.startswith("部分数据未取到") and at.warning[0].icon == "⚠️"
+    assert len(at.expander) == 1 and at.expander[0].label == "查看原因"
+    assert "通达信" in " ".join(m.value for m in at.expander[0].markdown)
 
 
 def test_hint_upgrades_when_a_later_task_explains_it():

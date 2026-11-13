@@ -76,15 +76,15 @@ def _rating(report: ResearchReport) -> None:
     )
 
 
-_GENERIC_MISSING_HINT = "数据源这次没有返回结果，下次研究时可能就能取到。"
-_UNREACHABLE_HINT = "数据源暂时无法访问，这类情况常见于网络限制。"
+_GENERIC_MISSING_HINT = "这次没有返回结果，下次研究可能就能取到。"
+_UNREACHABLE_HINT = "数据源暂时无法访问。"
 
 
 def _missing_hint(task: dict) -> str:
     """给家人看的一句原因。只有能从报错确认原因时才说具体原因，其余用稳妥的说法。"""
     message = str(task.get("message") or "")
     if task.get("tool_name") == "get_insider_transactions" and "已停用" in message:
-        return "服务器所在网络连不上通达信，这项数据暂时取不到。"
+        return "服务器所在网络连不上通达信，暂时取不到。"
     if any(k in message for k in ("Connection aborted", "RemoteDisconnected", "Connection reset", "timed out",
                                   "Max retries exceeded", "ConnectionError")):
         return _UNREACHABLE_HINT
@@ -111,21 +111,30 @@ def group_missing(engine: dict) -> list[tuple[str, list[str], str]]:
     return [(label, g["stages"], g["hint"]) for label, g in groups.items()]
 
 
-def missing_data_text(engine: dict) -> str:
+def missing_data_summary(engine: dict) -> str:
+    """主界面只显示一行：缺了哪几类。原因放进默认收起的「查看原因」。"""
     groups = group_missing(engine)
     if not groups:
         return ""
-    lines = [f"这次研究有 {len(groups)} 类数据没有取到，相关分析的依据不完整："]
-    for label, stages, hint in groups:
-        used = f"（{'、'.join(stages)}用到）" if stages else ""
-        lines.append(f"- **{label}**{used}：{hint}")
-    return "\n".join(lines)
+    return f"部分数据未取到：{'、'.join(label for label, _, _ in groups)}，相关分析仅供参考。"
+
+
+def missing_data_details(engine: dict) -> list[str]:
+    lines = []
+    for label, stages, hint in group_missing(engine):
+        used = f"（{'、'.join(stages)}）" if stages else ""
+        lines.append(f"**{label}**{used}：{hint}")
+    return lines
 
 
 def _missing_data(engine: dict) -> None:
-    text = missing_data_text(engine)
-    if text:
-        st.warning(text)
+    summary = missing_data_summary(engine)
+    if not summary:
+        return
+    st.warning(summary, icon="⚠️")
+    with st.expander("查看原因", expanded=False):
+        for line in missing_data_details(engine):
+            st.markdown(line)
 
 
 def to_markdown(report: ResearchReport, stored: dict) -> str:
