@@ -220,6 +220,11 @@ __marimo__/
 
 # Family A-Share Copilot：本地数据库、每用户研究结果等真实用户数据，绝不提交
 family_data/
+# 放错位置的数据库 / 备份、服务器私钥也不提交
+*.db
+*.db-journal
+*.db-wal
+*.pem
 
 # .env 的各种变体（.env.local、.env.prod 等）也可能含密钥；模板文件除外
 .env.*
