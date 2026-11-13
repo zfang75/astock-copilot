@@ -179,3 +179,24 @@ class UsageEvent(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class RememberToken(Base):
+    """「保持登录」凭证。浏览器里只有原始令牌（HttpOnly Cookie），这里只存它的 SHA-256。
+
+    失效条件：过期、被撤销（退出登录 / 退出所有设备）、账户停用、创建后改过密码
+    （后两条由 ``AuthService`` 按 ``created_at`` 与 ``password_changed_at`` 判断）。
+    """
+
+    __tablename__ = "remember_tokens"
+    __table_args__ = (Index("ix_remember_user", "user_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # 只为「我的账户」里显示是哪台设备，截断保存，不用于判断
+    user_agent: Mapped[str] = mapped_column(String(120), nullable=False, default="")

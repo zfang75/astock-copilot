@@ -286,6 +286,15 @@ class AuthService:
                 result = self._to_current(user, now)
         return error, result
 
+    def resume(self, user_id: int, authenticated_at: datetime) -> CurrentUser:
+        """按「保持登录」凭证恢复会话。规则与 ``refresh`` 相同：账户不存在、已停用、
+        或 ``authenticated_at`` 之后改过密码，都抛 SessionExpired。"""
+        stub = CurrentUser(id=user_id, username="", display_name="", is_admin=False,
+                           authenticated_at=authenticated_at)
+        with self.db.session() as s:
+            user = self._load_actor(s, stub)
+            return self._to_current(user, authenticated_at)
+
     def refresh(self, actor: CurrentUser) -> CurrentUser:
         """每次渲染页面时调用：从数据库重新核验身份和权限。"""
         with self.db.session() as s:

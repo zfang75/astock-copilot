@@ -161,10 +161,32 @@ def test_login_wrong_then_right(family):
 
     at.text_input[0].input("mom")
     at.text_input[1].input("mom-secret-pass")
+    at.checkbox[0].uncheck()  # 不保持登录：直接进首页
     at.button[0].click().run()
     assert not at.exception
     t = texts(at)
     assert "家投研" in t and "家庭 A 股研究与组合风险平台" in t and "妈妈" in t
+    assert not at.get("html") or not any("family-auth" in str(h.proto) for h in at.get("html"))
+
+
+def test_login_with_remember_redirects_to_cookie_endpoint(family):
+    from family_app.auth import remember
+
+    at = AppTest.from_file(APP, default_timeout=TIMEOUT).run()
+    assert at.checkbox[0].value is True and "保持登录（30 天）" in at.checkbox[0].label  # 默认勾选
+    at.text_input[0].input("mom")
+    at.text_input[1].input("mom-secret-pass")
+    at.button[0].click().run()
+    assert not at.exception
+    assert at.session_state[svc.SESSION_USER].username == "mom"  # 本次会话已登录
+    html_blocks = " ".join(str(h.proto) for h in at.get("html"))
+    assert "/family-auth/remember?code=" in html_blocks and "window.location.replace" in html_blocks
+    code = html_blocks.split("code=", 1)[1].split('"', 1)[0].split("\\", 1)[0]
+    assert len(code) >= 40
+    # 交接码在仓库里（一次性）：浏览器跳过去时由服务端换成 Cookie
+    assert remember.HANDOFFS.take(code, remember.utcnow()) is not None
+    at.run()
+    assert "家庭 A 股研究与组合风险平台" in texts(at)
 
 
 def test_member_has_no_admin_page_and_cannot_open_it(family):
@@ -479,3 +501,60 @@ def test_research_cancel_while_running_shows_cancelling(family):
     next(b for b in at.button if b.label == "确定取消").click().run()
     assert not at.exception and job.cancel_requested and job.status == "running"
     assert "正在取消" in texts(run_view("research", mom, family))
+
+
+# ---------------------------------------------------------------------------
+# 保持登录
+# ---------------------------------------------------------------------------
+
+
+def _remember_token(family, user):
+    return family.remember.redeem_handoff(family.remember.issue_handoff(user))
+
+
+def test_cookie_restores_login_and_outlives_24h(family, monkeypatch):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    raw = _remember_token(family, mom)
+    monkeypatch.setattr(svc, "request_cookie", lambda: raw)
+
+    at = AppTest.from_file(APP, default_timeout=TIMEOUT).run()  # 新会话（相当于刷新 / 重新打开）
+    assert not at.exception
+    assert "家庭 A 股研究与组合风险平台" in texts(at) and at.session_state[svc.SESSION_USER].username == "mom"
+
+    real = svc._now
+    monkeypatch.setattr(svc, "_now", lambda: real() + 25 * 3600)  # 超过 24 小时上限、也超过闲置时间
+    at.run()
+    assert at.session_state[svc.SESSION_USER].username == "mom"  # 令牌还有效：无感续上
+
+    monkeypatch.setattr(svc, "_now", lambda: real() + 31 * 86400)  # 超过 30 天
+    at.run()
+    assert "家庭 A 股研究与组合风险平台" not in texts(at)
+
+
+def test_bad_cookie_shows_login(family, monkeypatch):
+    monkeypatch.setattr(svc, "request_cookie", lambda: "forged-token-value")
+    at = AppTest.from_file(APP, default_timeout=TIMEOUT).run()
+    assert not at.exception and any(t.label == "用户名" for t in at.text_input)
+
+
+def test_logout_revokes_this_device(family, monkeypatch):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    raw = _remember_token(family, mom)
+    other = _remember_token(family, mom)
+    monkeypatch.setattr(svc, "request_cookie", lambda: raw)
+    at = AppTest.from_file(APP, default_timeout=TIMEOUT).run()
+    next(b for b in at.button if b.label == "退出登录").click().run()
+    assert not at.exception
+    assert family.remember.restore(raw) is None  # 本设备作废
+    assert family.remember.restore(other) is not None  # 别的设备不受影响
+    assert "/family-auth/logout" in " ".join(str(h.proto) for h in at.get("html"))  # 顺便删 Cookie
+
+
+def test_logout_everywhere(family, monkeypatch):
+    mom = logged_in(family, "mom", "mom-secret-pass")
+    a, b = _remember_token(family, mom), _remember_token(family, mom)
+    at = run_view("account", mom, family)
+    assert "目前有 2 台设备保持登录" in texts(at)
+    next(x for x in at.button if x.label == "退出所有设备（包括这台）").click().run()
+    assert not at.exception
+    assert family.remember.restore(a) is None and family.remember.restore(b) is None

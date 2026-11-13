@@ -6,7 +6,8 @@ import streamlit as st
 
 from family_app.auth.service import AuthError
 from family_app.ui import services as svc
-from family_app.ui.components import SITE_DISCLAIMER, client_source
+from family_app.ui.auth_routes import REMEMBER_PATH
+from family_app.ui.components import SITE_DISCLAIMER, browser_go, client_source
 
 INIT_ADMIN_COMMAND = "python -m family_app.auth.cli init-admin"
 
@@ -27,10 +28,14 @@ def render() -> None:
         st.code(INIT_ADMIN_COMMAND, language="bash")
         return
 
+    remember = svc.services().remember
     with st.form("login"):
         username = st.text_input("用户名")
         password = st.text_input("密码", type="password")
+        keep = st.checkbox(f"在这台设备上保持登录（{remember.days} 天）", value=True) if remember.enabled else False
         ok = st.form_submit_button("登录", type="primary", width="stretch")
+    if remember.enabled:
+        st.caption("公用电脑或别人的手机上请取消勾选。退出登录后这台设备就不再保持登录。")
     if ok:
         try:
             user = auth.authenticate(username, password, source=client_source())
@@ -38,6 +43,11 @@ def render() -> None:
             st.error(str(e))
         else:
             svc.login(user)
+            if keep:
+                # 长期凭证只能由服务端写进 HttpOnly Cookie：带一次性交接码整页跳过去
+                code = remember.issue_handoff(user)
+                browser_go(f"{REMEMBER_PATH}?code={code}", "登录")
+                st.stop()
             st.rerun()
     st.caption("忘记密码请联系家庭管理员重置。")
     st.divider()

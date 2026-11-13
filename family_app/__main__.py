@@ -20,7 +20,8 @@ from pathlib import Path
 
 from family_app.ui.style import THEME_FLAGS
 
-APP = Path(__file__).resolve().parent / "ui" / "app.py"
+# asgi.py = 页面（ui/app.py）+ 保持登录用的服务端接口（st.App，streamlit run 会自动识别）
+APP = Path(__file__).resolve().parent / "ui" / "asgi.py"
 
 
 def build_command(argv: list[str] | None = None) -> list[str]:

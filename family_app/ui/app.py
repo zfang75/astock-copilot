@@ -21,7 +21,8 @@ import streamlit as st  # noqa: E402
 
 from family_app.ui import nav  # noqa: E402
 from family_app.ui import services as svc  # noqa: E402
-from family_app.ui.components import SITE_DISCLAIMER, _is_streamlit_control_flow  # noqa: E402
+from family_app.ui.auth_routes import LOGOUT_PATH  # noqa: E402
+from family_app.ui.components import SITE_DISCLAIMER, _is_streamlit_control_flow, browser_go  # noqa: E402
 from family_app.ui.style import inject_css  # noqa: E402
 from family_app.ui.views import account, admin, history, holdings, home, login, research, risk  # noqa: E402
 
@@ -58,7 +59,12 @@ def main() -> None:
     with st.sidebar:
         st.markdown(f"**{user.display_name}**" + ("（管理员）" if user.is_admin else ""))
         if st.button("退出登录", width="stretch"):
+            had_cookie = bool(svc.request_cookie())
+            svc.forget_this_device()  # 先在服务端作废令牌：即使下面的跳转没发生，Cookie 也已失效
             svc.logout("已退出登录。")
+            if had_cookie:
+                browser_go(LOGOUT_PATH, "退出")  # 顺便删掉浏览器里的 Cookie
+                st.stop()
             st.rerun()
 
     st.navigation(list(pages.values())).run()

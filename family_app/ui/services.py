@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 import streamlit as st
 
+from family_app.auth.remember import COOKIE_NAME, RememberService
 from family_app.auth.service import AuthService, CurrentUser, SessionExpired
 from family_app.database import repositories as repo
 from family_app.database.session import Database
@@ -35,6 +36,8 @@ logger = logging.getLogger(__name__)
 SESSION_USER = "family_user"
 SESSION_NOTICE = "family_login_notice"
 SESSION_LAST_SEEN = "family_last_seen"
+# 按「保持登录」恢复的会话：最长到令牌过期为止（时间戳），不受 MAX_SESSION_HOURS 限制
+SESSION_REMEMBER_UNTIL = "family_remember_until"
 
 
 def _env_number(name: str, default: float) -> float:
@@ -78,6 +81,11 @@ class Services:
     research: ResearchRunner
     models: ModelChoice
     llm: Callable[[list[tuple[str, str]]], str]
+    remember: RememberService | None = None
+
+    def __post_init__(self) -> None:
+        if self.remember is None:
+            self.remember = RememberService(self.db, self.auth)
 
 
 def build_services() -> Services:
@@ -141,10 +149,43 @@ def reset_services() -> None:
 # ---------------------------------------------------------------------------
 
 
-def login(user: CurrentUser) -> None:
+def login(user: CurrentUser, remember_until: float | None = None) -> None:
     st.session_state[SESSION_USER] = user
     st.session_state[SESSION_LAST_SEEN] = _now()
     st.session_state.pop(SESSION_NOTICE, None)
+    if remember_until is None:
+        st.session_state.pop(SESSION_REMEMBER_UNTIL, None)
+    else:
+        st.session_state[SESSION_REMEMBER_UNTIL] = remember_until
+
+
+def request_cookie() -> str | None:
+    """本次页面连接带来的保持登录 Cookie（HttpOnly，浏览器脚本读不到，只有服务端能看到）。"""
+    try:
+        value = st.context.cookies.get(COOKIE_NAME)
+    except Exception:
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def _restore_from_cookie() -> CurrentUser | None:
+    raw = request_cookie()
+    if not raw:
+        return None
+    restored = services().remember.restore(raw)
+    if restored is None:
+        return None
+    user, expires_at = restored
+    login(user, remember_until=expires_at.timestamp())
+    return user
+
+
+def forget_this_device() -> None:
+    """退出登录时作废本设备的保持登录令牌（Cookie 本身由 /family-auth/logout 删除）。"""
+    try:
+        services().remember.revoke(request_cookie())
+    except Exception:  # 作废失败不能挡住退出
+        logger.exception("作废保持登录令牌失败")
 
 
 def logout(notice: str | None = None) -> None:
@@ -159,14 +200,20 @@ def current_user() -> CurrentUser | None:
     """当前登录用户；每次都回数据库核验，失效则自动退出。"""
     user = st.session_state.get(SESSION_USER)
     if not isinstance(user, CurrentUser):
-        return None
+        # 刷新 / 重新打开页面：会话是新的，看有没有有效的保持登录 Cookie
+        return _restore_from_cookie()
 
     now = _now()
     last_seen = st.session_state.get(SESSION_LAST_SEEN, now)
+    remember_until = st.session_state.get(SESSION_REMEMBER_UNTIL)
     if now - last_seen > IDLE_MINUTES * 60:
         logout(f"超过 {IDLE_MINUTES:g} 分钟没有操作，已自动退出，请重新登录。")
-        return None
-    if now - user.authenticated_at.timestamp() > MAX_SESSION_HOURS * 3600:
+        return _restore_from_cookie()  # 勾了保持登录的设备：令牌还有效就无感续上
+    if remember_until is not None:
+        if now >= remember_until:
+            logout("保持登录已到期，请重新登录。")
+            return None
+    elif now - user.authenticated_at.timestamp() > MAX_SESSION_HOURS * 3600:
         logout(f"登录已超过 {MAX_SESSION_HOURS:g} 小时，为了安全请重新登录。")
         return None
     st.session_state[SESSION_LAST_SEEN] = now

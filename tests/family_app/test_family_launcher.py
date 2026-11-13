@@ -20,7 +20,7 @@ def test_command_carries_safety_flags(monkeypatch):
     assert safety.items() <= pairs.items()
     # 主题只经启动参数设置，不改原项目的 .streamlit/config.toml
     assert pairs["--theme.base"] == "light" and pairs["--theme.primaryColor"] == "#256abf"
-    assert APP.name == "app.py" and APP.exists()
+    assert APP.name == "asgi.py" and APP.exists()
 
 
 def test_port_env_and_passthrough(monkeypatch):

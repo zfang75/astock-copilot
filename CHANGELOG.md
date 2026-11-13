@@ -35,6 +35,13 @@ DeepSeek V4 系列思考模式默认开启、强度 `high`，一次研究约 20 
 `openai_client` 的 `_PASSTHROUGH_KWARGS`）。默认 `None` = 不发送，行为与原来完全一致；
 非 deepseek provider 忽略；其它取值直接报错。只作用于 quick / deep 两档主客户端，`role_llms` 不受影响。
 
+### 家庭版：保持登录（默认 30 天）
+
+此前登录状态只在页面会话里，刷新或重新打开都要输密码。登录页新增「在这台设备上保持登录」（默认勾选）：
+密码校验通过后，页面带一次性交接码跳到服务端接口 `/family-auth/remember`，由它写 HttpOnly + Secure + SameSite=Lax 的 Cookie；
+数据库只存令牌哈希。改密、被重置、账户停用后自动失效；退出登录作废本设备；「我的账户」可退出所有设备。
+入口改为 `family_app/ui/asgi.py`（`st.App`，`streamlit run` 自动识别）。`FAMILY_REMEMBER_DAYS` 配置天数，0 关闭。
+
 ### 部署：备用 IP 入口、Caddy 改挂目录、证书检查
 
 - 福建电信 / 联通对带 `jiatouyan.com` 的连接注入伪造 RST（抓包：客户端 TTL 固定 111，RST 的 TTL 34～216 乱跳），

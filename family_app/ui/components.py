@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import functools
+import html
+import json
 import logging
 import os
 import re
@@ -141,3 +143,16 @@ def safe_page(fn: Callable[[], None]) -> Callable[[], None]:
         footer()
 
     return wrapper
+
+
+def browser_go(path: str, label: str) -> None:
+    """整页跳转到本站的另一个地址（例如写 / 删保持登录 Cookie 的服务端接口）。
+
+    只接受本站的相对路径，防止被拿来跳到外部网站。脚本没执行时（极少数浏览器）留一个链接手动点。
+    """
+    if not path.startswith("/") or path.startswith("//"):
+        raise ValueError("只能跳转到本站地址")
+    safe = html.escape(path, quote=True)
+    st.html(f"<script>window.location.replace({json.dumps(path)});</script>", unsafe_allow_javascript=True)
+    st.html(f'<div class="fa-muted">正在{html.escape(label)}…如果页面没有自动跳转，'
+            f'请<a href="{safe}" target="_self">点这里</a>。</div>')

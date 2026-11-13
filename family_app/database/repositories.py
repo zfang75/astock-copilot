@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from family_app.database.models import (
+    RememberToken,
     Holding,
     ReportQuestion,
     ResearchReport,
@@ -501,3 +502,51 @@ def record_usage(s: Session, user_id: int, kind: str, at: datetime | None = None
     uid = _require_user_id(user_id)
     s.add(UsageEvent(user_id=uid, kind=kind, created_at=at or utcnow()))
     s.flush()
+
+
+# ---------------------------------------------------------------------------
+# 保持登录凭证（只按哈希查；按 user_id 撤销）
+# ---------------------------------------------------------------------------
+
+
+def create_remember_token(
+    s: Session, user_id: int, *, token_hash: str, expires_at: datetime, user_agent: str = ""
+) -> RememberToken:
+    uid = _require_user_id(user_id)
+    row = RememberToken(user_id=uid, token_hash=token_hash, expires_at=expires_at,
+                        user_agent=(user_agent or "")[:120])
+    s.add(row)
+    s.flush()
+    return row
+
+
+def get_remember_token(s: Session, token_hash: str) -> RememberToken | None:
+    """按哈希取凭证；是否有效由调用方判断（过期 / 撤销 / 账户状态）。"""
+    return s.scalar(select(RememberToken).where(RememberToken.token_hash == token_hash))
+
+
+def revoke_remember_token(s: Session, token_hash: str, at: datetime | None = None) -> bool:
+    row = get_remember_token(s, token_hash)
+    if row is None or row.revoked_at is not None:
+        return False
+    row.revoked_at = at or utcnow()
+    s.flush()
+    return True
+
+
+def revoke_user_remember_tokens(s: Session, user_id: int, at: datetime | None = None) -> int:
+    uid = _require_user_id(user_id)
+    rows = s.scalars(select(RememberToken).where(
+        RememberToken.user_id == uid, RememberToken.revoked_at.is_(None))).all()
+    for r in rows:
+        r.revoked_at = at or utcnow()
+    s.flush()
+    return len(rows)
+
+
+def count_active_remember_tokens(s: Session, user_id: int, now: datetime | None = None) -> int:
+    uid = _require_user_id(user_id)
+    now = now or utcnow()
+    return s.scalar(select(func.count()).select_from(RememberToken).where(
+        RememberToken.user_id == uid, RememberToken.revoked_at.is_(None),
+        RememberToken.expires_at > now)) or 0

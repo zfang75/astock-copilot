@@ -108,7 +108,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1064 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 467 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1087 passed / 14 skipped / **0 failed**（2026-11-13 本地 fork 实测，含家庭版 490 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -164,6 +164,7 @@ provider —— 正是启用订阅要避免的事。`_timeout_for` 收的轮数�
 
 家庭多用户版本，说明见 `README_FAMILY.md`，设计审查见 `docs/family_app/PHASE1_REVIEW.md`。
 入口 `python -m family_app`（带上 toolbarMode / showErrorDetails 等启动参数，默认 8502），与原版 `web/`（8501）并存。
+实际跑的是 `family_app/ui/asgi.py`（`st.App`：页面 `ui/app.py` + 保持登录的 `/family-auth/*` 接口），测试仍直接跑 `app.py`。
 **只通过公开接口调用原项目**（`TradingAgentsGraph.prepare_graph_run / graph.stream /
 finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_app/`，别改原项目核心。
 
@@ -213,6 +214,11 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
   `deploy/sites/ip-entry.caddy`，由 compose 生成的 `FAMILY_IP_IMPORT` / `FAMILY_IP_GLOBAL` 决定是否导入；
   ⚠️ Caddyfile 里别用 `{$VAR:默认值}` 处理可能为空的变量——compose 总把它设成空串，Caddy 对空串不用默认值。
   `test_family_deploy.py` 有把关。证书检查：`python -m family_app.ops.certcheck`。
+
+- **保持登录**（`family_app/auth/remember.py`、`ui/auth_routes.py`）：长期令牌**只能由服务端接口写进 HttpOnly Cookie**，
+  别改成用 `st.html` 脚本写 Cookie 或 localStorage（页面脚本能读到 = 模型输出里混进的脚本能偷走）。页面只拿一次性交接码。
+  数据库只存 SHA-256；令牌的 `created_at` 必须是输密码那一刻，改密 / 停用后才会经 `AuthService.resume` 自动失效。
+  别在测试里 import `ui/asgi.py`：构造 `st.App` 会固定进程级脚本目录。
 
 ### 测试基线（含家庭版）
 干净环境 `pytest tests/`：**0 failed** 才算正常。家庭版测试在 `tests/family_app/`，全部模拟，
