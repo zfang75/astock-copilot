@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from family_app.database.models import (
+    MasterView,
     PickPreferencesRow,
     RememberToken,
     Holding,
@@ -604,3 +605,36 @@ def save_pick_preferences(s: Session, user_id: int, prefs: "Preferences") -> Non
             setattr(row, name, value)
     s.flush()
 
+
+
+# ---------------------------------------------------------------------------
+# 投资大师视角
+# ---------------------------------------------------------------------------
+
+
+def latest_master_view(s: Session, user_id: int, code: str, report_id: int | None = None) -> MasterView | None:
+    """本人对这只股票最近一次的大师视角。``report_id`` 为空查「今日关注」入口生成的那一类。"""
+    uid = _require_user_id(user_id)
+    code = normalize_stock_code(code)
+    q = select(MasterView).where(MasterView.user_id == uid, MasterView.code == code)
+    if report_id is None:
+        q = q.where(MasterView.report_id.is_(None))
+    else:
+        report = get_report(s, uid, report_id)  # 不是自己的报告直接 NotFound
+        q = q.where(MasterView.report_id == report.id)
+    return s.scalars(q.order_by(MasterView.created_at.desc(), MasterView.id.desc()).limit(1)).first()
+
+
+def save_master_view(
+    s: Session, user_id: int, code: str, *, report_id: int | None, view_date: str, result_json: str, model: str = ""
+) -> MasterView:
+    uid = _require_user_id(user_id)
+    code = normalize_stock_code(code)
+    if report_id is not None:
+        report_id = get_report(s, uid, report_id).id
+    date.fromisoformat(view_date)
+    row = MasterView(user_id=uid, code=code, report_id=report_id, view_date=view_date,
+                     result_json=result_json, model=model)
+    s.add(row)
+    s.flush()
+    return row

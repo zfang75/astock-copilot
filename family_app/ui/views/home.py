@@ -17,6 +17,7 @@ from family_app.ui import style
 from family_app.ui.components import bj_time, rating_text, resolve_stock_input, safe_page, status_badge
 from family_app.ui.views import research as research_view
 from family_app.ui.views.history import SELECTED_KEY
+from family_app.ui.views.masters_view import render_masters
 from family_app.ui.views.holdings import summary_metrics
 
 STATUS_CN = {"running": "进行中", "completed": "已完成", "failed": "未完成"}
@@ -118,6 +119,9 @@ def _daily_watch(user_id: int, report) -> None:
         if st.button(f"研究 {s.name}", key=f"watch_research_{s.code}"):
             st.session_state[research_view.PREFILL_KEY] = s.code
             st.switch_page(nav.page("research"))
+        if svc.services().masters is not None:
+            with st.expander(f"🎓 {s.name} · 大师视角（巴菲特 · 段永平 · 芒格）"):
+                render_masters(user_id, s.code, key=f"w{s.code}")
 
     note = f"{res.prefs.risk_label}型 · {DAILY_WATCH_NOTE}"
     if res.prefs.industries:

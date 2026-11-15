@@ -24,6 +24,7 @@ from family_app.database import repositories as repo
 from family_app.database.session import Database
 from family_app.market.industry import IndustryService
 from family_app.market.quotes import QuoteService
+from family_app.masters.service import MastersService
 from family_app.picks.service import PicksService
 from family_app.portfolio.service import PortfolioService
 from family_app.research.config import ModelChoice, load_model_choice
@@ -85,6 +86,8 @@ class Services:
     remember: RememberService | None = None
     # 每日关注；None = 不显示（测试默认不建，免得联网）
     picks: PicksService | None = None
+    # 投资大师视角；None = 不显示入口
+    masters: MastersService | None = None
 
     def __post_init__(self) -> None:
         if self.remember is None:
@@ -129,6 +132,7 @@ def build_services() -> Services:
         models=models,
         llm=llm,
         picks=PicksService(db, settings.data_dir / "picks", industries=industries),
+        masters=MastersService(db, llm, model_name=models.quick_model),
     )
 
 

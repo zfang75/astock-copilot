@@ -221,3 +221,24 @@ class PickPreferencesRow(Base):
         UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow
     )
 
+
+
+class MasterView(Base):
+    """投资大师视角的生成结果（JSON）。按「本人 + 股票 + 报告 + 北京日期」查当天是否已生成。
+
+    ``report_id`` 为空 = 从首页「今日关注」生成（只有财务数据与公司简介，没有研究报告）。
+    """
+
+    __tablename__ = "master_views"
+    __table_args__ = (Index("ix_master_user_code", "user_id", "code", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code: Mapped[str] = mapped_column(String(6), nullable=False)
+    report_id: Mapped[int | None] = mapped_column(
+        ForeignKey("research_reports.id", ondelete="CASCADE"), nullable=True
+    )
+    view_date: Mapped[str] = mapped_column(String(10), nullable=False)  # 北京日期 YYYY-MM-DD
+    result_json: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
