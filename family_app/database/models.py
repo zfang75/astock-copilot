@@ -242,3 +242,33 @@ class MasterView(Base):
     result_json: Mapped[str] = mapped_column(Text, nullable=False)
     model: Mapped[str] = mapped_column(String(80), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class ReportOutcome(Base):
+    """一份研究报告的评级在固定持有期后的实际表现（已结算才写入）。
+
+    只存数字，不存报告内容；全平台汇总统计时只读这张表的数字，不带股票代码和报告内容。
+    """
+
+    __tablename__ = "report_outcomes"
+    __table_args__ = (
+        UniqueConstraint("report_id", "horizon", name="uq_outcome_report_horizon"),
+        Index("ix_outcome_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("research_reports.id", ondelete="CASCADE"), nullable=False
+    )
+    horizon: Mapped[int] = mapped_column(Integer, nullable=False)      # 持有的交易日数
+    code: Mapped[str] = mapped_column(String(6), nullable=False)
+    rating: Mapped[str] = mapped_column(String(16), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="deep")
+    entry_date: Mapped[date] = mapped_column(Date, nullable=False)
+    entry_price: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)   # 前复权收盘价
+    exit_date: Mapped[date] = mapped_column(Date, nullable=False)
+    exit_price: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)
+    raw_return: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)    # 小数，0.05 = +5%
+    bench_return: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)  # 沪深 300 同期
+    settled_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)

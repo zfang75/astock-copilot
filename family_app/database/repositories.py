@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from family_app.database.models import (
     MasterView,
+    ReportOutcome,
     PickPreferencesRow,
     RememberToken,
     Holding,
@@ -638,3 +639,76 @@ def save_master_view(
     s.add(row)
     s.flush()
     return row
+
+
+# ---------------------------------------------------------------------------
+# AI 历史准确率（报告评级的事后表现）
+# ---------------------------------------------------------------------------
+
+
+def list_decisions_for_settlement(s: Session, horizons: Sequence[int]) -> list[dict]:
+    """全平台已完成、有评级、且还有持有期没结算的报告（后台结算用，不给页面直接显示）。
+
+    跨用户读取只用于计算数字；返回的字段只有结算需要的这些，不含报告正文。
+    """
+    done = {}
+    for rid, h in s.execute(select(ReportOutcome.report_id, ReportOutcome.horizon)):
+        done.setdefault(rid, set()).add(h)
+    rows = s.scalars(
+        select(ResearchReport).where(ResearchReport.status == "completed", ResearchReport.rating.is_not(None))
+        .order_by(ResearchReport.id)
+    ).all()
+    out = []
+    for r in rows:
+        missing = [h for h in horizons if h not in done.get(r.id, set())]
+        if not missing:
+            continue
+        mode = "deep"
+        try:
+            mode = (json.loads(r.state_json or "{}").get("meta") or {}).get("mode") or "deep"
+        except ValueError:
+            pass
+        out.append({"report_id": r.id, "user_id": r.user_id, "code": r.code, "rating": r.rating,
+                    "trade_date": r.trade_date, "completed_at": r.completed_at, "mode": str(mode),
+                    "horizons": missing})
+    return out
+
+
+def save_outcome(s: Session, *, report_id: int, user_id: int, horizon: int, code: str, rating: str, mode: str,
+                 entry_date: date, entry_price: Decimal, exit_date: date, exit_price: Decimal,
+                 raw_return: Decimal, bench_return: Decimal) -> None:
+    uid = _require_user_id(user_id)
+    report = get_report(s, uid, report_id)  # 报告必须属于这个用户
+    exists = s.scalar(select(ReportOutcome.id).where(ReportOutcome.report_id == report.id,
+                                                     ReportOutcome.horizon == horizon))
+    if exists is not None:
+        return
+    s.add(ReportOutcome(user_id=uid, report_id=report.id, horizon=horizon, code=code, rating=rating, mode=mode,
+                        entry_date=entry_date, entry_price=entry_price, exit_date=exit_date, exit_price=exit_price,
+                        raw_return=raw_return, bench_return=bench_return))
+    s.flush()
+
+
+def platform_outcomes(s: Session, horizon: int) -> list[tuple[str, str, Decimal, Decimal]]:
+    """全平台某持有期的已结算结果，只有 (评级, 模式, 收益, 基准收益)——不带用户、股票、报告。"""
+    return [tuple(r) for r in s.execute(
+        select(ReportOutcome.rating, ReportOutcome.mode, ReportOutcome.raw_return, ReportOutcome.bench_return)
+        .where(ReportOutcome.horizon == horizon))]
+
+
+def list_my_outcomes(s: Session, user_id: int, horizon: int) -> list[tuple[ReportOutcome, ResearchReport]]:
+    uid = _require_user_id(user_id)
+    return list(s.execute(
+        select(ReportOutcome, ResearchReport)
+        .join(ResearchReport, ResearchReport.id == ReportOutcome.report_id)
+        .where(ReportOutcome.user_id == uid, ResearchReport.user_id == uid, ReportOutcome.horizon == horizon)
+        .order_by(ReportOutcome.entry_date.desc(), ReportOutcome.id.desc())).all())
+
+
+def count_my_pending_decisions(s: Session, user_id: int, horizon: int) -> int:
+    """本人有评级、但这个持有期还没结算的报告数。"""
+    uid = _require_user_id(user_id)
+    settled = select(ReportOutcome.report_id).where(ReportOutcome.user_id == uid, ReportOutcome.horizon == horizon)
+    return s.scalar(select(func.count()).select_from(ResearchReport).where(
+        ResearchReport.user_id == uid, ResearchReport.status == "completed", ResearchReport.rating.is_not(None),
+        ResearchReport.id.not_in(settled))) or 0
