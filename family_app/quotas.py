@@ -69,6 +69,6 @@ def consume(db: Database, user_id: int, kind: str, now: datetime | None = None) 
         used = repo.count_usage_since(s, user_id, kind, day_start_utc(now))
         if used >= limit:
             raise QuotaExceeded(
-                f"今天的{label}次数已经用完（每天 {limit} 次），明天再试；如果确实需要，请联系家庭管理员调高上限。"
+                f"今天的{label}次数已经用完（每天 {limit} 次），明天再试；如果确实需要，请联系管理员调高上限。"
             )
         repo.record_usage(s, user_id, kind, at=now)

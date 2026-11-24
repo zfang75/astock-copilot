@@ -73,7 +73,7 @@ def _ai_explain(user_id: int, summary, report, as_of) -> None:
     if saved:
         st.markdown(safe_markdown(saved["text"]))
         st.caption(f"这段解释基于 {bj_time(saved['as_of'], '%m-%d %H:%M')} 的持仓数据生成。价格变化较大时可以重新生成。")
-    if st.button("重新生成" if saved else "让 AI 用通俗的话解释"):
+    if st.button("重新生成" if saved else "AI 解读"):
         try:
             quotas.consume(svc.services().db, user_id, "risk_explain")
         except quotas.QuotaExceeded as e:
@@ -139,8 +139,8 @@ def render() -> None:
 
     _ai_explain(user.id, summary, report, result.snapshot.as_of)
 
-    with st.expander("名词解释"):
-        for k, v in explain.GLOSSARY.items():
+    with st.expander("计算口径"):
+        for k, v in explain.CALIBER_NOTES.items():
             st.markdown(f"- **{k}**：{v}")
     for n in report.data_notes:
         st.caption(n)

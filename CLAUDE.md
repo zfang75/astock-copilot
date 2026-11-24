@@ -115,7 +115,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1239 passed / 14 skipped / **0 failed**（2026-11-15 本地 fork 实测，含家庭版 628 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1238 passed / 14 skipped / **0 failed**（2026-11-23 本地 fork 实测，含家庭版 627 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -169,7 +169,8 @@ provider —— 正是启用订阅要避免的事。`_timeout_for` 收的轮数�
 
 ## 家庭版 family_app（本地二次开发）
 
-家庭多用户版本，说明见 `README_FAMILY.md`，设计审查见 `docs/family_app/PHASE1_REVIEW.md`。
+多用户版本，**产品名「多空研究台」**（2026-11-23 由「家投研 AI」改名），定位是**邀请制的专业投研工具**，面向有经验的个人投资者；说明见 `README_FAMILY.md`，设计审查见 `docs/family_app/PHASE1_REVIEW.md`。
+页面文字与 AI 提示词面向专业读者，**别再写「家人 / 家庭 / 通俗」类说法**（`test_no_family_wording_or_blessings_left` 把关）；内部的 `family_app` 包名与 `FAMILY_*` 环境变量保持不变。**不做公开注册、不做收费**：对公众提供评级 / 选股可能涉及证券投资咨询资质，转向前先找律师。
 入口 `python -m family_app`（带上 toolbarMode / showErrorDetails 等启动参数，默认 8502），与原版 `web/`（8501）并存。
 实际跑的是 `family_app/ui/asgi.py`（`st.App`：页面 `ui/app.py` + 保持登录的 `/family-auth/*` 接口），测试仍直接跑 `app.py`。
 **只通过公开接口调用原项目**（`TradingAgentsGraph.prepare_graph_run / graph.stream /

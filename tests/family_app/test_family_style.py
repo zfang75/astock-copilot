@@ -73,40 +73,34 @@ def test_user_text_is_escaped_in_rendered_html():
     assert "&lt;img src=x" in html and "&lt;script&gt;" in html
 
 
-def test_blessing_only_on_login_and_footer_with_readable_gold():
+def _ui_strings() -> list[tuple[str, int, str]]:
+    """family_app 里所有会被显示或交给模型的字符串字面量（跳过文档字符串和注释）。"""
+    import ast
+
+    import family_app
+
+    out = []
+    for path in Path(family_app.__file__).parent.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = {id(n.body[0].value) for n in ast.walk(tree)
+                if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+                out.append((path.name, node.lineno, node.value))
+    return out
+
+
+def test_no_family_wording_or_blessings_left():
+    """2026-11-23 改名「多空研究台」、转为邀请制专业工具：页面文字和 AI 提示词里不再有家庭化说法与祝福语。"""
     from family_app.ui import components, style
 
-    # 金色在页面底色上的对比度达到小字可读的标准（≥4.5:1），且不是涨跌用的红 / 绿
-    assert style.BLESSING not in (style.UP, style.DOWN)
-    assert _contrast(style.BLESSING, style.PAGE) >= 4.5
-    assert "fa-blessing" in style._CSS
-    src = (Path(components.__file__)).read_text(encoding="utf-8")
-    assert "blessing(footer_blessing_text())" in src
-    # 不放在报告、持仓、风险页：只有登录页与页脚用到
-    views = Path(components.__file__).with_name("views")
-    users = sorted(p.name for p in views.glob("*.py") if "blessing(" in p.read_text(encoding="utf-8"))
-    assert users == ["login.py"]
-
-
-def test_blessings_rotate_per_session_and_stay_stable():
-    """每个新会话随机 3 句（互不重复、都来自候选列表）；同一会话里多次渲染不变；登录页与页脚是同一组。"""
-    from family_app.ui import components
-
-    script = "\n".join([
-        "import streamlit as st",
-        "from family_app.ui import components as c",
-        "st.write('LOGIN=' + c.login_blessing_text())",
-        "st.write('FOOT=' + c.footer_blessing_text())",
-    ])
-    seen = set()
-    for _ in range(12):
-        at = AppTest.from_string(script).run()
-        first = [m.value for m in at.markdown]
-        at.run()
-        assert [m.value for m in at.markdown] == first  # 同一会话不变
-        login = first[0].removeprefix("LOGIN=愿大家：").split("，")
-        foot = first[1].removeprefix("FOOT=").split(" · ")
-        assert login == foot and len(set(foot)) == 3 and set(foot) <= set(components.BLESSINGS)
-        seen.add(tuple(foot))
-    assert len(seen) > 1  # 换了会话会换一组（12 次全部相同的概率约为 0）
+    banned = ("家投研", "家庭", "家人", "愿大家", "家和业兴", "财富长青", "没有金融专业背景", "通俗")
+    strings = _ui_strings()
+    assert any("多空研究台" in s for _, _, s in strings) and len(strings) > 1000  # 确实扫到了页面文字
+    hits = [(f, n, s[:40]) for f, n, s in strings if any(w in s for w in banned)]
+    assert hits == []
+    assert not hasattr(components, "BLESSINGS") and not hasattr(style, "BLESSING")
+    assert "fa-blessing" not in style._CSS
+    assert components.BRAND_NAME == "多空研究台" and "邀请制" in components.SITE_DISCLAIMER
 

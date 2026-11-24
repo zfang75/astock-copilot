@@ -1,4 +1,4 @@
-"""家投研 AI 入口。
+"""多空研究台入口。
 
     streamlit run family_app/ui/app.py --server.port 8502
 
@@ -22,7 +22,7 @@ import streamlit as st  # noqa: E402
 from family_app.ui import nav  # noqa: E402
 from family_app.ui import services as svc  # noqa: E402
 from family_app.ui.auth_routes import LOGOUT_PATH  # noqa: E402
-from family_app.ui.components import SITE_DISCLAIMER, _is_streamlit_control_flow, browser_go  # noqa: E402
+from family_app.ui.components import BRAND_NAME, SITE_DISCLAIMER, _is_streamlit_control_flow, browser_go  # noqa: E402
 from family_app.ui.style import inject_css  # noqa: E402
 from family_app.ui.views import account, admin, history, holdings, home, login, research, risk  # noqa: E402
 
@@ -36,7 +36,7 @@ st.set_option("client.toolbarMode", "minimal")
 
 
 def main() -> None:
-    st.set_page_config(page_title="家投研 AI", page_icon="📈", layout="centered")
+    st.set_page_config(page_title=BRAND_NAME, page_icon="📈", layout="wide")
     inject_css()
     user = svc.current_user()
 
@@ -53,7 +53,7 @@ def main() -> None:
         "account": st.Page(account.render, title="我的账户", icon="👤", url_path="account"),
     }
     if user.is_admin:
-        pages["admin"] = st.Page(admin.render, title="成员管理", icon="👪", url_path="admin")
+        pages["admin"] = st.Page(admin.render, title="用户管理", icon="👥", url_path="admin")
     nav.set_pages(pages)
 
     with st.sidebar:
@@ -75,6 +75,6 @@ try:
 except Exception as exc:  # 页面函数自己有 safe_page；这里兜住启动失败、登录页等其余位置
     if _is_streamlit_control_flow(exc):
         raise
-    logger.exception("家投研 AI 页面出错")
-    st.error("系统暂时出了问题，请稍后刷新。如果一直出现，请联系家庭管理员。")
+    logger.exception("多空研究台页面出错")
+    st.error("系统暂时出了问题，请稍后刷新。如果一直出现，请联系管理员。")
     st.caption(SITE_DISCLAIMER)

@@ -7,7 +7,6 @@ import html
 import json
 import logging
 import os
-import random
 import re
 from datetime import datetime
 from typing import Callable
@@ -21,9 +20,14 @@ from family_app.research.terms import rating_cn
 
 logger = logging.getLogger(__name__)
 
+# 产品名（2026-11-23 由「家投研 AI」改名，定位从家庭内部转为邀请制的专业投研工具）
+BRAND_NAME = "多空研究台"
+BRAND_HTML = '<div class="fa-brand">多空<span>研究台</span></div>'
+TAGLINE = "A 股多智能体投研与组合风险工作台"
+
 SITE_DISCLAIMER = (
-    "本平台仅供家庭内部研究与风险分析，不构成投资建议，不提供任何交易功能。"
-    "AI 生成的内容可能有错误，重要信息请自行核实。"
+    "多空研究台为邀请制研究工具，内容由多智能体模型基于公开数据生成，可能有错误或遗漏，"
+    "不构成投资建议；平台不提供任何交易功能，重要信息请自行核实。"
 )
 
 STATUS_ICONS = {
@@ -53,37 +57,8 @@ def bj_time(dt: datetime | None, fmt: str = "%Y-%m-%d %H:%M") -> str:
     return dt.astimezone(BEIJING).strftime(fmt)
 
 
-# 祝福语只放在登录页标题下和页脚：不放在评级、盈亏、风险提醒旁边，免得被当成对涨跌的判断。
-# 每次打开网站（新会话）随机挑 3 句，同一次访问里保持不变，不会每点一下就换。
-BLESSINGS = ("投资有道", "财富长青", "一路长红", "稳中求进", "细水长流", "行稳致远", "家和业兴", "岁岁有余")
-BLESSING_COUNT = 3
-_BLESSING_KEY = "family_blessings"
-
-
-def current_blessings() -> list[str]:
-    picked = st.session_state.get(_BLESSING_KEY)
-    if not (isinstance(picked, list) and len(picked) == BLESSING_COUNT and set(picked) <= set(BLESSINGS)):
-        picked = random.sample(BLESSINGS, BLESSING_COUNT)
-        st.session_state[_BLESSING_KEY] = picked
-    return picked
-
-
-def login_blessing_text() -> str:
-    # 用冒号：直接写「愿大家家和业兴」会连着两个「家」
-    return "愿大家：" + "，".join(current_blessings())
-
-
-def footer_blessing_text() -> str:
-    return " · ".join(current_blessings())
-
-
-def blessing(text: str) -> None:
-    st.markdown(f'<div class="fa-blessing">{html.escape(text)}</div>', unsafe_allow_html=True)
-
-
 def footer() -> None:
     st.divider()
-    blessing(footer_blessing_text())
     st.caption(SITE_DISCLAIMER)
 
 
@@ -169,7 +144,7 @@ def safe_page(fn: Callable[[], None]) -> Callable[[], None]:
             if _is_streamlit_control_flow(exc):
                 raise
             logger.exception("页面 %s 出错", fn.__name__)
-            st.error("页面出了点问题，请刷新后重试。如果一直出现，请联系家庭管理员。")
+            st.error("页面出了点问题，请刷新后重试。如果一直出现，请联系管理员。")
         footer()
 
     return wrapper

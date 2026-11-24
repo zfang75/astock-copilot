@@ -1,4 +1,4 @@
-"""家庭成员管理（仅管理员）。"""
+"""用户管理（仅管理员）。邀请制：账户只能由管理员开通。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from family_app.ui.components import bj_time, safe_page
 def render() -> None:
     admin = svc.require_admin()
     auth = svc.services().auth
-    st.title("👪 家庭成员管理")
+    st.title("👥 用户管理")
 
     try:
         users = auth.list_users(admin)
@@ -28,7 +28,7 @@ def render() -> None:
                 {
                     "用户名": u.username,
                     "显示名称": u.display_name,
-                    "角色": "管理员" if u.is_admin else "成员",
+                    "角色": "管理员" if u.is_admin else "普通用户",
                     "状态": "已停用" if not u.is_active else ("已锁定" if u.locked else "正常"),
                     "上次登录": bj_time(u.last_login_at),
                 }
@@ -38,12 +38,12 @@ def render() -> None:
         hide_index=True,
         width="stretch",
     )
-    st.caption("管理员看不到任何成员的持仓、成本或研究报告。")
+    st.caption("管理员看不到任何用户的持仓、成本或研究报告。")
 
-    with st.expander("➕ 添加家庭成员", expanded=False):
+    with st.expander("➕ 开通新用户", expanded=False):
         with st.form("create_user", clear_on_submit=True):
             username = st.text_input("用户名（登录用，小写字母、数字、下划线）")
-            display = st.text_input("显示名称（例如：妈妈）")
+            display = st.text_input("显示名称（例如：张三）")
             pw = st.text_input("初始密码", type="password")
             pw2 = st.text_input("再输入一次", type="password")
             make_admin = st.checkbox("设为管理员")
@@ -57,7 +57,7 @@ def render() -> None:
                 except AuthError as e:
                     st.error(str(e))
                 else:
-                    st.success(f"已创建 {u.username}（{u.display_name}）。请把用户名和初始密码当面告诉对方，并提醒他登录后修改密码。")
+                    st.success(f"已创建 {u.username}（{u.display_name}）。请通过安全渠道把用户名和初始密码交给对方，并提醒对方登录后修改密码。")
 
     others = [u for u in users if u.id != admin.id]
     if not others:

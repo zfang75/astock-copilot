@@ -276,7 +276,7 @@ class AuthService:
                 s.expire(user)
             elif not user.is_active:
                 # 密码正确后才说明「已停用」：猜密码的人看不到这条信息
-                error = "这个账户已被停用，请联系家庭管理员。"
+                error = "这个账户已被停用，请联系管理员。"
             else:
                 user.failed_login_count = 0
                 user.locked_until = None

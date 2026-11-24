@@ -136,18 +136,18 @@ def friendly_error(exc: BaseException) -> str:
     name = type(exc).__name__
     text = str(exc)
     if "API Key" in text or ("api_key" in text.lower() and "not" in text.lower()):
-        return "模型服务还没有配置好（缺少 API Key），请联系家庭管理员。"
+        return "模型服务还没有配置好（缺少 API Key），请联系管理员。"
     if name in ("AuthenticationError", "PermissionDeniedError"):
-        return "模型服务的 API Key 无效或没有权限，请联系家庭管理员。"
+        return "模型服务的 API Key 无效或没有权限，请联系管理员。"
     if name == "RateLimitError" or "insufficient_quota" in text:
-        return "模型服务额度不足或请求太频繁，请稍后再试，或联系家庭管理员。"
+        return "模型服务额度不足或请求太频繁，请稍后再试，或联系管理员。"
     if name in ("APITimeoutError", "Timeout", "ReadTimeout", "TimeoutError", "_SDKTimeout"):
         return "模型服务响应超时，请稍后重试。"
     if name in ("APIConnectionError", "ConnectionError", "ConnectError"):
         return "网络连接失败，暂时无法完成研究，请稍后重试。"
     if name == "NotFoundError" or "model_not_found" in text:
-        return "配置的模型不可用，请联系家庭管理员检查模型名称。"
-    return "研究过程中出现问题，没有生成报告。请稍后重试；如果一直失败，请联系家庭管理员。"
+        return "配置的模型不可用，请联系管理员检查模型名称。"
+    return "研究过程中出现问题，没有生成报告。请稍后重试；如果一直失败，请联系管理员。"
 
 
 def _stage_texts(chunk: dict) -> dict[str, str]:

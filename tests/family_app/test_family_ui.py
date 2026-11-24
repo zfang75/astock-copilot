@@ -165,7 +165,7 @@ def test_login_wrong_then_right(family):
     at.button[0].click().run()
     assert not at.exception
     t = texts(at)
-    assert "家投研" in t and "家庭 A 股研究与组合风险平台" in t and "妈妈" in t
+    assert "多空" in t and "A 股多智能体投研与组合风险工作台" in t and "妈妈" in t
     assert not at.get("html") or not any("family-auth" in str(h.proto) for h in at.get("html"))
 
 
@@ -186,13 +186,13 @@ def test_login_with_remember_redirects_to_cookie_endpoint(family):
     # 交接码在仓库里（一次性）：浏览器跳过去时由服务端换成 Cookie
     assert remember.HANDOFFS.take(code, remember.utcnow()) is not None
     at.run()
-    assert "家庭 A 股研究与组合风险平台" in texts(at)
+    assert "A 股多智能体投研与组合风险工作台" in texts(at)
 
 
 def test_member_has_no_admin_page_and_cannot_open_it(family):
     mom = logged_in(family, "mom", "mom-secret-pass")
     at = run_view("admin", mom, family)
-    assert "只有管理员" in texts(at) and "家庭成员管理" not in texts(at)
+    assert "只有管理员" in texts(at) and "用户管理" not in texts(at)
 
 
 def test_deactivated_user_is_logged_out_on_next_render(family):
@@ -290,7 +290,7 @@ def test_risk_page(family):
     assert "23,699.00" in t and "28,160.20" in t           # 第 6 步手算过的情景损失
     assert "食品饮料" in t and "59.41%" in t
 
-    next(b for b in at.button if b.label == "让 AI 用通俗的话解释").click().run()
+    next(b for b in at.button if b.label == "AI 解读").click().run()
     assert "AI 回答" in texts(at)
     assert "不要自己计算新的数字" in family.asked[-1][0][1]
 
@@ -301,7 +301,7 @@ def test_ai_explanation_survives_price_changes(family, monkeypatch):
     with family.db.session() as s:
         repo.add_holding(s, mom.id, repo.parse_holding_input(code="600519", shares=100, avg_cost="1400.5"))
     at = run_view("risk", mom, family)
-    next(b for b in at.button if b.label == "让 AI 用通俗的话解释").click().run()
+    next(b for b in at.button if b.label == "AI 解读").click().run()
     monkeypatch.setitem(PRICES, "600519", ("贵州茅台", "1399.99"))   # 价格变了
     at.run()
     t = texts(at)
@@ -387,7 +387,7 @@ def test_admin_creates_member(family):
     for t in at.text_input:  # 「再输入一次」在建号与重置两个表单里都有，取第一个（建号表单）
         labels.setdefault(t.label, t)
     labels["用户名（登录用，小写字母、数字、下划线）"].input("grandma")
-    labels["显示名称（例如：妈妈）"].input("奶奶")
+    labels["显示名称（例如：张三）"].input("奶奶")
     labels["初始密码"].input("grandma-pass-1")
     labels["再输入一次"].input("grandma-pass-1")
     next(b for b in at.button if b.label == "创建").click().run()
@@ -519,7 +519,7 @@ def test_cookie_restores_login_and_outlives_24h(family, monkeypatch):
 
     at = AppTest.from_file(APP, default_timeout=TIMEOUT).run()  # 新会话（相当于刷新 / 重新打开）
     assert not at.exception
-    assert "家庭 A 股研究与组合风险平台" in texts(at) and at.session_state[svc.SESSION_USER].username == "mom"
+    assert "A 股多智能体投研与组合风险工作台" in texts(at) and at.session_state[svc.SESSION_USER].username == "mom"
 
     real = svc._now
     monkeypatch.setattr(svc, "_now", lambda: real() + 25 * 3600)  # 超过 24 小时上限、也超过闲置时间
@@ -528,7 +528,7 @@ def test_cookie_restores_login_and_outlives_24h(family, monkeypatch):
 
     monkeypatch.setattr(svc, "_now", lambda: real() + 31 * 86400)  # 超过 30 天
     at.run()
-    assert "家庭 A 股研究与组合风险平台" not in texts(at)
+    assert "A 股多智能体投研与组合风险工作台" not in texts(at)
 
 
 def test_bad_cookie_shows_login(family, monkeypatch):

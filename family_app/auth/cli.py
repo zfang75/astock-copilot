@@ -1,7 +1,7 @@
 """服务器管理命令（只给能登录服务器的人用）。
 
     python -m family_app.auth.cli init-admin        # 系统里还没有任何用户时，创建第一个管理员
-    python -m family_app.auth.cli create-user       # 新建家庭成员账户（加 --admin 设为管理员）
+    python -m family_app.auth.cli create-user       # 开通用户账户（加 --admin 设为管理员）
     python -m family_app.auth.cli reset-password    # 忘记密码时重置（会让对方已有登录失效）
     python -m family_app.auth.cli list-users
 
@@ -53,7 +53,7 @@ def create_user(
     display_name: str = typer.Option(..., prompt="显示名称"),
     admin: bool = typer.Option(False, "--admin", help="设为管理员"),
 ) -> None:
-    """新建家庭成员账户。"""
+    """开通用户账户（邀请制）。"""
     svc = _service()
     try:
         user = svc.create_user_as_operator(username, display_name, _prompt_password(), is_admin=admin)

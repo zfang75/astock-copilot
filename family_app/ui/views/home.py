@@ -14,7 +14,7 @@ from family_app.portfolio.calculations import fmt_pct
 from family_app.ui import nav
 from family_app.ui import services as svc
 from family_app.ui import style
-from family_app.ui.components import bj_time, rating_text, resolve_stock_input, safe_page, status_badge
+from family_app.ui.components import BRAND_HTML, TAGLINE, bj_time, rating_text, resolve_stock_input, safe_page, status_badge
 from family_app.ui.views import research as research_view
 from family_app.ui.views.history import SELECTED_KEY
 from family_app.ui.views.masters_view import render_masters
@@ -155,8 +155,8 @@ def render() -> None:
     summary, report = result.snapshot.summary, result.report
     as_of = result.snapshot.as_of
     st.markdown(
-        '<div class="fa-brand">家投研 <span>AI</span></div>'
-        '<div class="fa-muted" style="margin:2px 0 10px">家庭 A 股研究与组合风险平台</div>'
+        BRAND_HTML
+        + f'<div class="fa-muted" style="margin:2px 0 10px">{style.esc(TAGLINE)}</div>'
         + style.pill(describe_market_phase(as_of), "blue")
         + f'<span class="fa-muted">北京时间 {style.esc(bj_time(as_of))} · {style.esc(user.display_name)}</span>',
         unsafe_allow_html=True,
