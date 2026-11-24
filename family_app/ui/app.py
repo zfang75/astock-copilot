@@ -24,7 +24,7 @@ from family_app.ui import services as svc  # noqa: E402
 from family_app.ui.auth_routes import LOGOUT_PATH  # noqa: E402
 from family_app.ui.components import BRAND_NAME, SITE_DISCLAIMER, _is_streamlit_control_flow, browser_go  # noqa: E402
 from family_app.ui.style import inject_css  # noqa: E402
-from family_app.ui.views import account, admin, history, holdings, home, login, research, risk, stock, track  # noqa: E402
+from family_app.ui.views import account, admin, history, holdings, home, login, research, risk, screener, stock, track  # noqa: E402
 
 logger = logging.getLogger("family_app.ui")
 
@@ -48,6 +48,7 @@ def main() -> None:
         "home": st.Page(home.render, title="首页", icon="🏠", url_path="home", default=True),
         "research": st.Page(research.render, title="股票研究", icon="🔍", url_path="research"),
         "stock": st.Page(stock.render, title="个股看板", icon="📊", url_path="stock"),
+        "screener": st.Page(screener.render, title="选股器", icon="🧮", url_path="screener"),
         "holdings": st.Page(holdings.render, title="我的持仓", icon="💼", url_path="holdings"),
         "risk": st.Page(risk.render, title="风险分析", icon="🛡️", url_path="risk"),
         "history": st.Page(history.render, title="历史报告", icon="🗂️", url_path="history"),

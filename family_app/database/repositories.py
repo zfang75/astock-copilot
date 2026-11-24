@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from family_app.database.models import (
     MasterView,
     ReportOutcome,
+    ScreenerStrategy,
     PickPreferencesRow,
     RememberToken,
     Holding,
@@ -712,3 +713,46 @@ def count_my_pending_decisions(s: Session, user_id: int, horizon: int) -> int:
     return s.scalar(select(func.count()).select_from(ResearchReport).where(
         ResearchReport.user_id == uid, ResearchReport.status == "completed", ResearchReport.rating.is_not(None),
         ResearchReport.id.not_in(settled))) or 0
+
+
+# ---------------------------------------------------------------------------
+# 自定义选股策略
+# ---------------------------------------------------------------------------
+
+
+def list_strategies(s: Session, user_id: int) -> Sequence[ScreenerStrategy]:
+    uid = _require_user_id(user_id)
+    return s.scalars(select(ScreenerStrategy).where(ScreenerStrategy.user_id == uid)
+                     .order_by(ScreenerStrategy.updated_at.desc(), ScreenerStrategy.id.desc())).all()
+
+
+def get_strategy(s: Session, user_id: int, strategy_id: int) -> ScreenerStrategy:
+    uid = _require_user_id(user_id)
+    row = s.scalar(select(ScreenerStrategy).where(ScreenerStrategy.id == strategy_id, ScreenerStrategy.user_id == uid))
+    if row is None:
+        raise NotFound("选股策略")
+    return row
+
+
+def save_strategy(s: Session, user_id: int, name: str, config_json: str) -> ScreenerStrategy:
+    """同名覆盖，否则新建（每人最多 MAX_STRATEGIES 个）。``name`` / ``config_json`` 应已校验。"""
+    from family_app.screener.model import MAX_STRATEGIES
+
+    uid = _require_user_id(user_id)
+    row = s.scalar(select(ScreenerStrategy).where(ScreenerStrategy.user_id == uid, ScreenerStrategy.name == name))
+    if row is None:
+        count = s.scalar(select(func.count()).select_from(ScreenerStrategy).where(ScreenerStrategy.user_id == uid)) or 0
+        if count >= MAX_STRATEGIES:
+            raise InputError(f"每人最多保存 {MAX_STRATEGIES} 个策略，请先删除不用的。")
+        row = ScreenerStrategy(user_id=uid, name=name, config_json=config_json)
+        s.add(row)
+    else:
+        row.config_json = config_json
+        row.updated_at = utcnow()
+    s.flush()
+    return row
+
+
+def delete_strategy(s: Session, user_id: int, strategy_id: int) -> None:
+    s.delete(get_strategy(s, user_id, strategy_id))
+    s.flush()

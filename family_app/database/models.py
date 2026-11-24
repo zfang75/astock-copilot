@@ -272,3 +272,17 @@ class ReportOutcome(Base):
     raw_return: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)    # 小数，0.05 = +5%
     bench_return: Mapped[Decimal] = mapped_column(DecimalString, nullable=False)  # 沪深 300 同期
     settled_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class ScreenerStrategy(Base):
+    """自定义选股策略（条件与因子权重的 JSON，见 family_app.screener.model.Strategy）。"""
+
+    __tablename__ = "screener_strategies"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_strategy_user_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    config_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow)
