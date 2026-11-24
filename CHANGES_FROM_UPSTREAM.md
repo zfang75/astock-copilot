@@ -1,5 +1,7 @@
 # Changes from Upstream TradingAgents
 
+> 本文件是上游 TradingAgents-Astock 相对 TradingAgents 的改动记录（Apache 2.0 要求保留）。2026-11-24 整理仓库时，文中提到的 `test_astock.py`、`examples/`、`assets/`、`README_en.md` 等上游文件已移除，可在 Git 历史中找回。
+
 本文件记录本 Fork 相对于 [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents) 上游 commit `7e9e7b8`（2026-05-04）的所有改动。
 
 ---

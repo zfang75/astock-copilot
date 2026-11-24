@@ -125,7 +125,7 @@ def _results(user_id: int, strategy: Strategy, universe) -> None:
         s = r.stock
         rows.append({
             "排名": i, "代码": s.code, "名称": s.name, "行业": industry_label(s.industry),
-            "收盘": s.price, "涨跌幅 %": s.change_pct, "PE(TTM)": None if s.pe_ttm is None else round(s.pe_ttm, 1),
+            "收盘": s.price, "涨跌幅 %": None if s.change_pct is None else round(s.change_pct, 2), "PE(TTM)": None if s.pe_ttm is None else round(s.pe_ttm, 1),
             "PB": None if s.pb is None else round(s.pb, 2),
             "总市值（亿）": None if s.market_cap is None else round(s.market_cap / 1e8),
             "ROE %": s.roe, "营收同比 %": None if s.revenue_yoy is None else round(s.revenue_yoy, 1),

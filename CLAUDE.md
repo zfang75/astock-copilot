@@ -169,7 +169,7 @@ provider —— 正是启用订阅要避免的事。`_timeout_for` 收的轮数�
 
 ## 家庭版 family_app（本地二次开发）
 
-多用户版本，**产品名「多空研究台」**（2026-11-23 由「家投研 AI」改名），定位是**邀请制的专业投研工具**，面向有经验的个人投资者；说明见 `README_FAMILY.md`，设计审查见 `docs/family_app/PHASE1_REVIEW.md`。
+多用户版本，**产品名「多空研究台」**（2026-11-23 由「家投研 AI」改名），定位是**邀请制的专业投研工具**，面向有经验的个人投资者；说明见 `docs/USER_GUIDE.md`（首页 `README.md` 是项目介绍），设计审查见 `docs/family_app/PHASE1_REVIEW.md`。
 页面文字与 AI 提示词面向专业读者，**别再写「家人 / 家庭 / 通俗」类说法**（`test_no_family_wording_or_blessings_left` 把关）；内部的 `family_app` 包名与 `FAMILY_*` 环境变量保持不变。**不做公开注册、不做收费**：对公众提供评级 / 选股可能涉及证券投资咨询资质，转向前先找律师。
 入口 `python -m family_app`（带上 toolbarMode / showErrorDetails 等启动参数，默认 8502），与原版 `web/`（8501）并存。
 实际跑的是 `family_app/ui/asgi.py`（`st.App`：页面 `ui/app.py` + 保持登录的 `/family-auth/*` 接口），测试仍直接跑 `app.py`。
@@ -258,8 +258,9 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
 干净环境 `pytest tests/`：**0 failed** 才算正常。家庭版测试在 `tests/family_app/`，全部模拟，
 不联网、不耗 LLM 额度；页面用 Streamlit `AppTest` 驱动。
 
-## Issue 归档
-所有 GitHub Issue 的详细记录在 `issues/` 文件夹中，包含问题描述、根因分析、修复方案和当前状态。
+## 仓库整理（2026-11-24）
+首页 `README.md` 是多空研究台的项目介绍；上游原始说明移到 `docs/upstream/README.md`，使用手册是 `docs/USER_GUIDE.md`。
+已移除上游的 `issues/`、`DEV_LOG.md`、`README_en.md`、`assets/`、`examples/` 和根目录试验脚本（Git 历史里可找回）。`LICENSE` / `NOTICE` / `CHANGES_FROM_UPSTREAM.md` 是 Apache 2.0 的归属要求，**不能删**。`.claude/` 不进仓库。
 
 ## 开发规范
 - 改动前先跑 `python -m pytest tests/ -v` 确保不破坏现有测试

@@ -234,3 +234,6 @@ family_data/
 # 部署文档里的异地备份目录与 cron 日志：里面是完整的数据库备份，绝不提交
 offsite-backups/
 backup.log
+
+# 本地开发工具配置（含本机路径）
+.claude/

@@ -8,6 +8,15 @@ Breaking changes within the 0.x line are called out explicitly.
 
 ## 未发布（本地 fork）
 
+### 变更：整理仓库，作为个人项目「多空研究台」发布
+
+- 首页 `README.md` 改写为多空研究台的项目介绍（功能、架构图、设计取舍、快速开始、部署、测试、路线图、合规说明、致谢），附演示数据截图（`docs/images/`）。
+- 上游原始说明移到 `docs/upstream/README.md`；使用手册 `README_FAMILY.md` → `docs/USER_GUIDE.md`，去掉家庭化说法。
+- 移除上游附带、本项目用不到的文件：根目录试验脚本（`test.py` / `test_astock.py` / `test_data_quality.py`）、`examples/`、`assets/`（含原作者打赏二维码）、
+  `README_en.md`、`issues/`、`DEV_LOG.md`；`.claude/` 不再进仓库。可在 Git 历史中找回。
+- `NOTICE` 补充多空研究台的归属与新增模块；`LICENSE`、`CHANGES_FROM_UPSTREAM.md` 保留（Apache 2.0 要求）。
+- 选股器结果的涨跌幅保留两位小数。
+
 ### 新增：自定义选股器（第一期 4/4）
 
 - 新页面「选股器」：8 个因子各可设上下限与打分方向 / 权重，行业只看 / 排除，排除 ST、创业板科创板、本人持仓，每个行业只取一只，结果数量 1～200。

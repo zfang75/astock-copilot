@@ -1,4 +1,6 @@
-# 多空研究台（原「家投研 AI」）
+# 多空研究台 · 使用与运维手册
+
+> 项目介绍见 [首页 README](../README.md)。本手册是详细说明：安装、配置项、计算口径、数据来源、安全与隐私、已知限制。文中路径都相对仓库根目录。
 
 基于 [TradingAgents-astock](https://github.com/simonlin1212/TradingAgents-astock) 的 A 股多智能体投研与组合风险工作台，面向有经验的个人投资者，**邀请制**：账户只能由管理员开通，不开放公开注册。每人各用各的账户，在浏览器里研究股票、记录持仓、查看组合风险。
 
@@ -67,17 +69,17 @@ cp .env.example .env
 .venv/Scripts/python.exe -m family_app
 ```
 
-浏览器打开 `http://localhost:8502`，用刚才的管理员账户登录。这条命令会带上家庭版需要的启动参数（隐藏开发者按钮、不显示报错细节），并且**只监听本机**。端口可以用环境变量 `FAMILY_PORT` 修改。要让其它设备访问，或部署到服务器，请按 `docs/family_app/DEPLOY.md` 用 Docker + HTTPS，不要直接把这个端口开放出去。
+浏览器打开 `http://localhost:8502`，用刚才的管理员账户登录。这条命令会带上平台需要的启动参数（隐藏开发者按钮、不显示报错细节），并且**只监听本机**。端口可以用环境变量 `FAMILY_PORT` 修改。要让其它设备访问，或部署到服务器，请按 `docs/family_app/DEPLOY.md` 用 Docker + HTTPS，不要直接把这个端口开放出去。
 
-### 5. 给家人建账户
+### 5. 开通用户（邀请制）
 
-登录后在「成员管理」里添加，或者用命令行：
+登录后在「用户管理」里开通，或者用命令行：
 
 ```bash
 .venv/Scripts/python.exe -m family_app.auth.cli create-user
 ```
 
-家人忘记密码时，管理员在「成员管理」里重置。管理员自己忘记密码时用：
+用户忘记密码时，管理员在「用户管理」里重置。管理员自己忘记密码时用：
 
 ```bash
 .venv/Scripts/python.exe -m family_app.auth.cli reset-password
@@ -192,7 +194,7 @@ cp .env.example .env
 .venv/Scripts/python.exe -m pytest tests/ -q
 ```
 
-家庭版测试在 `tests/family_app/`，全部使用模拟数据，不联网、不消耗模型额度。持仓与风险的预期值都是手算后写成字面量的。
+平台测试在 `tests/family_app/`，全部使用模拟数据，不联网、不消耗模型额度。持仓与风险的预期值都是手算后写成字面量的。
 
 ---
 
@@ -209,10 +211,10 @@ family_app/
 ├── research/          调用原项目研究引擎、研究队列、追问
 └── ui/                Streamlit 中文网页
 docs/family_app/       技术审查与设计说明
-tests/family_app/      家庭版测试
+tests/family_app/      平台测试
 ```
 
-家庭版只通过公开接口调用原项目，原项目核心代码基本未改动，方便以后同步上游更新。对原项目文件的少量修复记录在 `CHANGELOG.md` 的「未发布」一节。
+平台只通过公开接口调用原项目，原项目核心代码基本未改动，方便以后同步上游更新。对原项目文件的少量修复记录在 `CHANGELOG.md` 的「未发布」一节。
 
 ---
 
@@ -233,7 +235,7 @@ tests/family_app/      家庭版测试
 - **报告只能导出 Markdown**，暂无 PDF。
 - **报告正文多用股票代码指代公司**：这是原项目提示词的要求，公司名称显示在报告头部。
 - **盘中研究时 K 线只到前一交易日**：新浪日 K 当天收盘后才有当日数据。实测模型据此误称「今天不是交易日」，阅读技术面结论时请以报告头部的行情时间为准。
-- **原项目的分析师偶尔会在正文末尾主动提出给出买卖建议**：这是引擎提示词的行为，家庭版没有改动引擎，只在每份报告上标注评级未经验证、不作为交易指令。
+- **原项目的分析师偶尔会在正文末尾主动提出给出买卖建议**：这是引擎提示词的行为，平台没有改动引擎，只在每份报告上标注评级未经验证、不作为交易指令。
 
 ---
 
@@ -245,4 +247,4 @@ Docker 容器化、云服务器部署、HTTPS、「记住登录」、数据库�
 
 ## 许可证
 
-本项目基于 TradingAgents-astock（Apache License 2.0），原作者版权声明见 `LICENSE` 与 `NOTICE`。家庭版的新增与修改同样以 Apache License 2.0 发布。
+本项目基于 TradingAgents-astock（Apache License 2.0），原作者版权声明见 `LICENSE` 与 `NOTICE`。多空研究台的新增与修改同样以 Apache License 2.0 发布。

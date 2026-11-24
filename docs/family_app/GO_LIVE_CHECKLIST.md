@@ -14,7 +14,7 @@
 | 1.4 | `.gitignore` 覆盖 `.env` 及变体、`family_data/`、`offsite-backups/`、`backup.log` | ✅ | 有测试把关 |
 | 1.5 | `.dockerignore` 覆盖同样内容与 `*.db` | ✅ | 有测试把关；镜像内实测无 `.env`、`*.db` |
 | 1.6 | LICENSE 保持原样，NOTICE 注明修改 | ✅ | LICENSE 未改动；NOTICE 追加家庭版说明 |
-| 1.7 | 文档：README_FAMILY、DEPLOY、MODEL_TEST、SECURITY_REVIEW、UI_DESIGN、本表 | ✅ | 已按香港 / DeepSeek 方案更新 |
+| 1.7 | 文档：USER_GUIDE（原 README_FAMILY）、DEPLOY、MODEL_TEST、SECURITY_REVIEW、UI_DESIGN、本表 | ✅ | 已按香港 / DeepSeek 方案更新 |
 | 1.8 | 推送到 GitHub 私有仓库 | 👤 | 你创建私有仓库后执行 `DEPLOY.md` 第 3 节 |
 
 ## 2. 本机已验证的功能与安全
