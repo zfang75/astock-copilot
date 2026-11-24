@@ -16,6 +16,7 @@ from family_app.ui import services as svc
 from family_app.ui import style
 from family_app.ui.components import BRAND_HTML, TAGLINE, bj_time, rating_text, resolve_stock_input, safe_page, status_badge
 from family_app.ui.views import research as research_view
+from family_app.ui.views import stock as stock_view
 from family_app.ui.views.history import SELECTED_KEY
 from family_app.ui.views.masters_view import render_masters
 from family_app.ui.views.holdings import summary_metrics
@@ -116,9 +117,13 @@ def _daily_watch(user_id: int, report) -> None:
             + "</div>",
             unsafe_allow_html=True,
         )
-        if st.button(f"研究 {s.name}", key=f"watch_research_{s.code}"):
+        left, right = st.columns(2)
+        if left.button(f"研究 {s.name}", key=f"watch_research_{s.code}", width="stretch"):
             st.session_state[research_view.PREFILL_KEY] = s.code
             st.switch_page(nav.page("research"))
+        if right.button("看图表", key=f"watch_chart_{s.code}", width="stretch"):
+            st.session_state[stock_view.PREFILL_KEY] = s.code
+            st.switch_page(nav.page("stock"))
         if svc.services().masters is not None:
             with st.expander(f"🎓 {s.name} · 大师视角（巴菲特 · 段永平 · 芒格）"):
                 render_masters(user_id, s.code, key=f"w{s.code}")

@@ -13,6 +13,7 @@ from family_app.research.runner import RATING_DISCLAIMER, friendly_error
 from family_app.ui import services as svc
 from family_app.ui import style
 from family_app import quotas
+from family_app.ui.views.charts_view import render_charts
 from family_app.ui.views.masters_view import render_masters
 from family_app.ui.components import SITE_DISCLAIMER, bj_time, rating_text, safe_markdown, status_badge
 
@@ -236,7 +237,7 @@ def render_report(user_id: int, report_id: int) -> None:
     if report.question:
         st.caption(f"研究时提出的问题：{report.question}（回答见「追问」）")
 
-    tab_names = [t for t, _ in TABS] + ["大师视角", "数据质量", "追问"]
+    tab_names = [t for t, _ in TABS] + ["图表", "大师视角", "数据质量", "追问"]
     tabs = st.tabs(tab_names)
     for tab, (_, sections) in zip(tabs, TABS):
         with tab:
@@ -250,6 +251,9 @@ def render_report(user_id: int, report_id: int) -> None:
                     shown = True
             if not shown:
                 st.write("这部分没有生成内容。")
+    with tabs[-4]:
+        st.caption("图表是查看时的最新数据，不是报告分析日当时的数据。")
+        render_charts(report.code, key=f"r{report.id}")
     with tabs[-3]:
         render_masters(user_id, report.code, report_id=report.id, stored=stored, key=f"r{report.id}")
     with tabs[-2]:

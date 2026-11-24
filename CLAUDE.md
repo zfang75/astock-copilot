@@ -115,7 +115,7 @@ deepseek-v4-flash 等模型在 tool call 时可能返回中文股票名而非 6 
 
 ### 测试
 **干净 clone（`pip install -e .` 不带 `[agentsdk]`）跑 `pytest tests/` 应当是
-1263 passed / 14 skipped / **0 failed**（2026-11-23 本地 fork 实测，含家庭版 652 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
+1280 passed / 14 skipped / **0 failed**（2026-11-23 本地 fork 实测，含家庭版 669 个，Python 3.12；上游 v0.5.21 为 562 passed；跳过的都是没装的可选依赖 claude-agent-sdk / langchain-google-genai）。出现 failed 就是真回归。**
 需要可选依赖的用例用 `requires_sdk` 标记跳过——⚠️ **占位类型绝不要用 `Exception`
 基类**：`ClaudeSDKError` 曾被占位成 `Exception`，进 `_FALLBACK_ERRORS` 后让"订阅凭据
 失效不得降级到计费 provider"这条护栏彻底失效（v0.5.4 修）。
@@ -237,6 +237,10 @@ finalize_graph_run`、`web.progress.ProgressTracker`），新功能放 `family_a
   模型输出一律经 `judge.parse_reply` 校验（只认既定 key 与四个状态词，含买卖指令 / 目标价 / 第一人称冒充的整句隐藏），
   显示时 `style.esc`。新增条目要同时改 `principles.py` 与 `quant.RULES`（`test_principles_match_approved_list` 把关）。
   生成在后台线程（`MastersService.start` 先 `quotas.consume`），页面用 `st.fragment(run_every=3)` 轮询，里面只用 `st.rerun()`（整页）。
+
+- **图表**（`family_app/charts/`）：画图是纯函数（`figures.py`），取数在 `data.py`，页面缓存在 `ui/views/charts_view.py`。
+  配色结论写在 `figures.py` 文件头：**别给均线用橙色**、K 线方向色与均线色比例尺必须 independent、阳线空心是色弱的第二编码。
+  要铺满宽度只能用单图 `width="container"`（上下拼接的子图不会变宽），所以 K 线与成交量是两张图。
 
 - **AI 准确率**（`family_app/track/`）：统计口径**复用** `tradingagents.performance`（别另写一套方向正确率），
   价格必须是前复权（`prices.fetch_closes` 默认 `qfq`），当天 15:30 前的日 K 不能当收盘。全平台汇总只读 `repo.platform_outcomes`
