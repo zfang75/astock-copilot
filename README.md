@@ -10,7 +10,7 @@
   <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white"/>
   <img alt="LangGraph" src="https://img.shields.io/badge/Agents-LangGraph-1C3C3C"/>
   <img alt="Streamlit" src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white"/>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-1303_passed-2ea44f"/>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-1295%2F1303_passed-yellowgreen"/>
   <img alt="Deploy" src="https://img.shields.io/badge/deploy-Docker_%2B_Caddy-2496ED?logo=docker&logoColor=white"/>
 </p>
 
@@ -51,7 +51,7 @@
 - **诚实统计 AI 准确率**：每份报告都会在 5 / 20 / 60 个交易日后由后台自动结算，统计方向正确率、相对沪深 300 的超额收益，以及评级是否单调。样本不足时页面会明确提示。
 - **数字由程序算，模型只解读**：盈亏、风险集中度、压力情景、财务条目和准确率都由纯函数计算，测试里的预期值是手算后写成字面量的。模型只负责解释算好的数字，减少幻觉。
 - **生产级多用户平台**：用户隔离做在仓储层，密码用 Argon2id，登录有限流，令牌只存 SHA-256，会花钱的调用先过每日配额。部署用 Docker Compose + Caddy，自动管理 HTTPS 证书。
-- **工程质量**：平台代码约 1 万行，全部测试离线运行、不消耗模型额度（全仓 1303 passed）。页面用 Streamlit `AppTest` 驱动，安全审查有书面记录。
+- **工程质量**：平台代码约 1 万行，全部测试离线运行、不消耗模型额度（全仓 1303 项测试）。页面用 Streamlit `AppTest` 驱动，安全审查有书面记录。
 
 ## 🧩 我在上游基础上做了什么
 
@@ -187,7 +187,7 @@ python -m family_app
 python -m pytest tests/
 ```
 
-在干净环境下结果应为 **1303 passed / 14 skipped / 0 failed**，跳过的是未安装可选依赖的测试。平台测试在 `tests/family_app/`，全部离线运行、不消耗模型额度。
+用最新依赖新装后（2026-12-09 实测）结果为 **1295 passed / 8 failed / 14 skipped**，跳过的是未安装可选依赖的测试。8 项失败都来自依赖的新版本，不涉及平台代码：7 项是 `tests/test_llm_timeout.py` 里伪造 HTTP 错误的写法不兼容 openai 3.66；1 项是 `tests/test_output_token_limit.py`，langchain-anthropic 1.9 对带日期的 Claude 模型 ID 默认输出上限变为 4096。平台测试在 `tests/family_app/`，全部离线运行、不消耗模型额度。
 
 ## 📁 项目结构
 
