@@ -2,24 +2,33 @@
 
 <p align="center">
   <b>A 股多智能体投研与组合风险工作台</b><br>
-  Bull-Bear Research Desk · an invite-only A-share research workbench built on multi-agent LLM debate
+  Bull-Bear Research Desk · a multi-agent LLM research workbench for China A-shares
 </p>
 
 <p align="center">
   <img alt="License" src="https://img.shields.io/badge/License-Apache_2.0-blue"/>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white"/>
+  <img alt="LangGraph" src="https://img.shields.io/badge/Agents-LangGraph-1C3C3C"/>
   <img alt="Streamlit" src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white"/>
   <img alt="Tests" src="https://img.shields.io/badge/tests-1303_passed-2ea44f"/>
   <img alt="Deploy" src="https://img.shields.io/badge/deploy-Docker_%2B_Caddy-2496ED?logo=docker&logoColor=white"/>
 </p>
 
-> **定位**：给有经验的个人投资者用的**研究工具**，邀请制，账户只能由管理员开通。
-> 不下单、不连接券商、不构成投资建议；AI 给出的评级是未经充分验证的模型意见。
+<p align="center">
+  <a href="#-项目亮点">项目亮点</a> ·
+  <a href="#-功能">功能</a> ·
+  <a href="#-架构">架构</a> ·
+  <a href="#-设计取舍">设计取舍</a> ·
+  <a href="#-快速开始">快速开始</a> ·
+  <a href="#-文档">文档</a>
+</p>
 
-多空研究台在开源多智能体框架 [TradingAgents](https://github.com/TauricResearch/TradingAgents) 及其 A 股特化版
-[TradingAgents-Astock](https://github.com/simonlin1212/TradingAgents-astock) 之上，做了一个完整的多用户 Web 平台：
-7 位 AI 分析师写研究报告、多空双方辩论后给出评级；同时提供持仓与组合风险、规则选股、投资原则对照、
-个股图表，以及一个**如实统计 AI 准不准**的准确率页面。目前部署在一台香港云服务器上，供小范围受邀用户使用。
+**输入一只 A 股，7 位 AI 分析师分头研究，多空双方辩论、三方风控之后给出评级和研究报告。同时自动统计这些评级过去到底准不准。**
+
+在这个核心能力之外，多空研究台还提供持仓与组合风险、规则选股、投资大师原则对照和个股图表，组成一个完整的多用户 Web 平台。它已经通过 HTTPS 部署在香港云服务器上，供小范围受邀用户使用。
+
+> ⚠️ **定位**：这是给有经验的个人投资者用的**研究工具**，采用邀请制，账户只能由管理员开通。
+> 它不下单、不连接券商、不构成投资建议。AI 给出的评级是未经充分验证的模型意见。
 
 <table>
   <tr>
@@ -36,20 +45,41 @@
 
 ---
 
-## 功能
+## ✨ 项目亮点
+
+- **多智能体投研**：基于 LangGraph 的研究流程：7 位分析师（技术、情绪资金、新闻、基本面、政策、游资、解禁）→ 多空辩论 → 三方风控 → 5 档评级。研究分简单和深度两种模式，可以附带问题，也可以追问。
+- **诚实统计 AI 准确率**：每份报告都会在 5 / 20 / 60 个交易日后由后台自动结算，统计方向正确率、相对沪深 300 的超额收益，以及评级是否单调。样本不足时页面会明确提示。
+- **数字由程序算，模型只解读**：盈亏、风险集中度、压力情景、财务条目和准确率都由纯函数计算，测试里的预期值是手算后写成字面量的。模型只负责解释算好的数字，减少幻觉。
+- **生产级多用户平台**：用户隔离做在仓储层，密码用 Argon2id，登录有限流，令牌只存 SHA-256，会花钱的调用先过每日配额。部署用 Docker Compose + Caddy，自动管理 HTTPS 证书。
+- **工程质量**：平台代码约 1 万行，全部测试离线运行、不消耗模型额度（全仓 1303 passed）。页面用 Streamlit `AppTest` 驱动，安全审查有书面记录。
+
+## 🧩 我在上游基础上做了什么
+
+本项目 fork 自 [TradingAgents](https://github.com/TauricResearch/TradingAgents) 的 A 股特化版 [TradingAgents-Astock](https://github.com/simonlin1212/TradingAgents-astock)。
+
+| | 上游提供 | 本项目新增 / 改动 |
+|---|---|---|
+| 研究引擎 | 多智能体框架、A 股数据层（`tradingagents/`） | 只通过公开接口调用；修复了数据层的若干问题（记录在 `CHANGELOG.md`） |
+| 产品形态 | 命令行 + 单用户 Web 界面 | **完整的多用户平台 `family_app/`**：账户、配额、研究队列、持仓风险、选股、大师视角、个股看板、准确率 |
+| 准确率 | 下次研究同一只股票时才结算上一条，多数报告永远不会被统计 | 改为后台按日线自动结算，用前复权价计算收益 |
+| 部署 | — | Docker Compose + Caddy（HTTPS）、数据库备份、证书到期检查 |
+
+`family_app/` 这个目录名沿用自早期的家庭版，不影响使用。
+
+## 📋 功能
 
 | 模块 | 说明 | 调用模型 |
 |---|---|:---:|
-| **股票研究** | 输入代码或中文名，7 位分析师（技术、情绪资金、新闻、基本面、政策、游资、解禁）分头研究，多空辩论、三方风控后给出 5 档评级与报告；可附问题、可追问。简单模式 4 位分析师约 5 分钟，深度模式 7 位约 10 分钟 | ✅ |
-| **AI 准确率** | 每份报告的评级在 5 / 20 / 60 个交易日后的实际表现：方向正确率、相对沪深 300 的超额、按评级是否单调；样本不足 20 条时明说不可靠 | — |
-| **投资大师视角** | 按巴菲特、段永平、芒格公开阐述的原则逐条对照（18 条）：8 条由程序按近 5 年年报计算，10 条由模型对照材料判断，资料不足标「信息不足」 | ✅ |
-| **今日关注** | 每人设偏好（稳健 / 平衡 / 进取、行业、排除项），每天收盘后从市值前 1500 中按规则筛出研究候选，附数据理由 | — |
-| **选股器** | 8 个因子的上下限与权重、行业筛选，排名百分位打分；策略按人保存，结果导出 CSV | — |
+| **股票研究** | 输入代码或中文名，分析师分头研究，多空辩论、三方风控后给出 5 档评级与报告，可附问题、可追问。简单模式 4 位分析师约 5 分钟，深度模式 7 位约 10 分钟 | ✅ |
+| **AI 准确率** | 每份报告的评级在 5 / 20 / 60 个交易日后的实际表现：方向正确率、相对沪深 300 的超额、按评级是否单调。样本不足 20 条时明说不可靠 | — |
+| **投资大师视角** | 按巴菲特、段永平、芒格公开阐述的原则逐条对照，共 18 条：8 条由程序按近 5 年年报计算，10 条由模型对照材料判断，资料不足的标「信息不足」 | ✅ |
+| **今日关注** | 每人设定偏好（稳健 / 平衡 / 进取、行业、排除项），每天收盘后从市值前 1500 的股票中按规则筛出研究候选，附数据理由 | — |
+| **选股器** | 8 个因子的上下限与权重、行业筛选，按排名百分位打分。策略按人保存，结果可导出 CSV | — |
 | **个股看板** | 前复权 K 线与均线、成交量、近 5 年财务趋势、PE / PB 历史分位、同行业对比 | — |
-| **持仓与风险** | 持仓成本、市值、浮动盈亏；单股 / 行业集中度、浮亏提醒、三类压力情景，阈值每人可调；AI 解读只解释程序算好的数字 | 解读时 ✅ |
-| **账户** | 管理员开通账户、重置密码、停用；30 天保持登录；每人每天的模型调用配额 | — |
+| **持仓与风险** | 持仓成本、市值、浮动盈亏；单股 / 行业集中度、浮亏提醒、三类压力情景，阈值每人可调。AI 解读只解释程序算好的数字 | 解读时 ✅ |
+| **账户** | 管理员开通账户、重置密码、停用账户；30 天保持登录；每人每天有模型调用配额 | — |
 
-## 架构
+## 🏗 架构
 
 ```mermaid
 flowchart LR
@@ -62,71 +92,107 @@ flowchart LR
     A -->|规则计算，不调模型| D
 ```
 
-- `tradingagents/`：上游的多智能体引擎与 A 股数据层。平台只通过公开接口调用它（`prepare_graph_run` / `graph.stream` / `finalize_graph_run`），对数据层做过少量修复，均记录在 `CHANGELOG.md`。
-- `family_app/`：本项目的平台代码（目录名沿用早期的家庭版，不影响使用）。
+**技术栈**：Python 3.12 · LangGraph / LangChain · Streamlit · Altair · SQLite + SQLAlchemy · Argon2id · Docker Compose · Caddy · pytest
 
-## 设计上的几个取舍
+平台只通过公开接口（`prepare_graph_run` / `graph.stream` / `finalize_graph_run`）调用上游引擎，因此升级上游时改动面很小。
 
-**数字由程序算，模型只解读。** 持仓盈亏、风险集中度、压力情景、大师视角里的财务条目、准确率统计都是纯函数，测试里的预期值是手算后写成字面量的。模型拿到的是算好的数字，提示词明确要求不得自行计算。
+## ⚖️ 设计取舍
 
-**数据宁缺勿错。** 每个价格都带来源、行情时间和状态（实时 / 收盘价 / 可能已过期 / 疑似停牌）；取不到就显示「暂无」，不当成 0。复盘历史日期时数据层按分析日截断，防止未来数据混入。主要数据源都有备用：K 线新浪 → 腾讯，资金流东财 → 新浪，股东数据通达信 → 东财；统计收益一律用前复权价，避免分红送转把收益算错。
+<details open>
+<summary><b>数字由程序算，模型只解读</b></summary>
 
-**模型输出当不可信输入。** 大师视角只接受既定条目和四个状态词，含买卖指令、目标价、「我认为」式冒充本人的句子整句隐藏；所有模型文字转义后显示，Markdown 图片被移除（防止外部文本诱导模型输出带数据的图片链接）。
+持仓盈亏、风险集中度、压力情景、大师视角里的财务条目、准确率统计都是纯函数，测试里的预期值是手算后写成字面量的。模型拿到的是算好的数字，提示词明确要求它不得自行计算。
+</details>
 
-**诚实地统计准确率。** 准确率复用上游 `tradingagents.performance` 的口径：方向正确率只看有方向的评级、用超额收益判定，样本少于 20 条时页面明确提示。上游只在下次研究同一只股票时才结算上一条，多数报告永远不会被统计，这里改为后台按日线自动结算。上线头几天的 19 份研究（5 日持有期）中，14 条有方向的判断 11 条正确；但 19 份里 13 份是「偏谨慎」、只有 1 份「偏积极」，模型明显偏空——样本还远不够下结论，而这类偏差正是这个页面要暴露的。
+<details open>
+<summary><b>数据宁缺勿错</b></summary>
 
-**多用户安全。** 用户隔离做在仓储层（越权与不存在返回同一个错误）；密码 Argon2id，登录失败计数原子更新、按来源限流；保持登录的令牌只存 SHA-256、只能由服务端写进 HttpOnly Cookie；会花钱的操作先过每日配额；页面出错不暴露堆栈。审查记录见 [`docs/family_app/SECURITY_REVIEW.md`](docs/family_app/SECURITY_REVIEW.md)。
+- 每个价格都带来源、行情时间和状态（实时 / 收盘价 / 可能已过期 / 疑似停牌）；取不到就显示「暂无」，不当成 0。
+- 复盘历史日期时，数据层按分析日截断，防止未来数据混入。
+- 主要数据源都有备用：K 线新浪 → 腾讯，资金流东财 → 新浪，股东数据通达信 → 东财。
+- 统计收益一律用前复权价，避免分红送转把收益算错。
+</details>
 
-**图表配色经过校验。** 红涨绿跌对红绿色弱几乎无法区分，所以 K 线阳线空心、阴线实心，涨跌数字同时带箭头和正负号；均线避开与红绿冲突的颜色。
+<details open>
+<summary><b>把模型输出当作不可信输入</b></summary>
 
-## 快速开始
+- 大师视角只接受既定条目和四个状态词。出现买卖指令、目标价，或以「我认为」口吻冒充大师本人的句子，整句隐藏。
+- 所有模型文字转义后再显示，Markdown 图片会被移除，防止外部文本诱导模型输出带数据的图片链接。
+</details>
 
-需要 Python 3.10+（开发与测试用 3.12）和 [uv](https://docs.astral.sh/uv/)。以下命令以 Windows 为例，macOS / Linux 把 `.venv/Scripts/python.exe` 换成 `.venv/bin/python`。
+<details open>
+<summary><b>诚实地统计准确率</b></summary>
+
+口径复用上游 `tradingagents.performance`：方向正确率只统计有方向的评级，用超额收益判定对错，样本少于 20 条时页面明确提示。
+
+上线头几天的 19 份研究（5 日持有期）里，14 条有方向的判断中 11 条正确。但这 19 份里有 13 份是「偏谨慎」，只有 1 份「偏积极」，模型明显偏空。样本还远不够下结论，而暴露这类偏差正是这个页面的用途。
+</details>
+
+<details open>
+<summary><b>多用户安全</b></summary>
+
+- 用户隔离做在仓储层，越权访问和数据不存在返回同一个错误。
+- 密码用 Argon2id 哈希；登录失败计数原子更新，并按来源限流。
+- 保持登录的令牌只存 SHA-256，且只能由服务端写进 HttpOnly Cookie。
+- 会花钱的操作先过每日配额；页面出错不暴露堆栈。
+
+审查记录见 [`docs/family_app/SECURITY_REVIEW.md`](docs/family_app/SECURITY_REVIEW.md)。
+</details>
+
+<details open>
+<summary><b>图表配色经过校验</b></summary>
+
+红绿色弱的人几乎无法区分红涨绿跌，所以 K 线阳线空心、阴线实心，涨跌数字同时带箭头和正负号，均线也避开与红绿冲突的颜色。
+</details>
+
+## 🚀 快速开始
+
+需要 Python 3.10+（开发与测试用 3.12）和 [uv](https://docs.astral.sh/uv/)。
 
 ```bash
+git clone https://github.com/zfang75/astock-copilot.git
+cd astock-copilot
 uv venv --python 3.12 .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+uv pip install -e .
 ```
 
-```bash
-uv pip install --python .venv/Scripts/python.exe -e .
-```
-
-复制模板，填入模型的 API Key（`.env` 已被 `.gitignore` 排除，不会提交）：
+复制模板并填入模型的 API Key（`.env` 已被 `.gitignore` 排除，不会提交）：
 
 ```bash
 cp .env.example .env
 ```
 
-创建第一个管理员（只能在命令行创建，网页上没有初始化入口）：
+创建第一个管理员。管理员只能在命令行创建，网页上没有初始化入口：
 
 ```bash
-.venv/Scripts/python.exe -m family_app.auth.cli init-admin
+python -m family_app.auth.cli init-admin
 ```
 
-启动，浏览器打开 `http://localhost:8502`：
+启动服务，然后在浏览器打开 `http://localhost:8502`：
 
 ```bash
-.venv/Scripts/python.exe -m family_app
+python -m family_app
 ```
 
 配置项、计算口径、数据来源和已知限制见 [使用与运维手册](docs/USER_GUIDE.md)。
 
-## 部署
+## 🌐 部署
 
-生产环境是 Docker Compose：应用容器只绑定 `127.0.0.1`，对外只经过 Caddy（自动申请与续期 Let's Encrypt 证书，支持域名与 IP 两个入口）。数据库备份与证书到期检查有命令行工具。完整步骤见 [`docs/family_app/DEPLOY.md`](docs/family_app/DEPLOY.md)。
+生产环境使用 Docker Compose：应用容器只绑定 `127.0.0.1`，对外只经过 Caddy。Caddy 自动申请和续期 Let's Encrypt 证书，支持域名和 IP 两种入口。数据库备份和证书到期检查都有命令行工具。完整步骤见 [`docs/family_app/DEPLOY.md`](docs/family_app/DEPLOY.md)。
 
-## 测试
+## 🧪 测试
 
 ```bash
-.venv/Scripts/python.exe -m pytest tests/
+python -m pytest tests/
 ```
 
-干净环境应为 **1303 passed / 14 skipped / 0 failed**（跳过的是未安装的可选依赖）。平台测试在 `tests/family_app/`，全部离线、不消耗模型额度，页面用 Streamlit `AppTest` 驱动。
+在干净环境下结果应为 **1303 passed / 14 skipped / 0 failed**，跳过的是未安装可选依赖的测试。平台测试在 `tests/family_app/`，全部离线运行、不消耗模型额度。
 
-## 项目结构
+## 📁 项目结构
 
 ```
-family_app/          平台代码
+family_app/          平台代码（本项目新增）
   auth/              账户、密码、登录防护、保持登录
   database/          数据表与仓储层（每个函数都要求 user_id）
   portfolio/ risk/   持仓估值、风险规则（纯函数）
@@ -147,7 +213,7 @@ docs/                使用手册、部署、设计与安全审查、上游原�
 scripts/             演示账户、模型基准测试等工具脚本
 ```
 
-## 文档
+## 📚 文档
 
 | 文档 | 内容 |
 |---|---|
@@ -159,7 +225,7 @@ scripts/             演示账户、模型基准测试等工具脚本
 | [变更记录](CHANGELOG.md) | 版本与本地改动 |
 | [上游说明](docs/upstream/README.md) | TradingAgents-Astock 原始文档：引擎、数据源、CLI |
 
-## 路线图
+## 🗺 路线图
 
 - [x] 多用户账户、持仓与组合风险、多智能体研究与追问
 - [x] HTTPS 部署、保持登录、每日配额、数据库备份
@@ -171,11 +237,11 @@ scripts/             演示账户、模型基准测试等工具脚本
 - [ ] 研究任务进程隔离，支持并发
 - [ ] 换用 PostgreSQL 与任务队列，支持更多用户
 
-## 合规说明
+## 📜 合规说明
 
-本项目是研究工具，代码以 Apache 2.0 开源，**不提供证券投资咨询服务**。在中国内地向公众提供证券投资咨询（包括荐股、评级）需要证监会颁发的业务资格；对公众提供生成式 AI 服务还需要完成相应备案。因此平台采用邀请制，不开放公开注册、不收费。若要面向公众运营，请先咨询专业律师。
+本项目是研究工具，代码以 Apache 2.0 开源，**不提供证券投资咨询服务**。在中国内地向公众提供证券投资咨询（包括荐股、评级）需要证监会颁发的业务资格，对公众提供生成式 AI 服务还需要完成相应备案。因此平台采用邀请制，不开放公开注册，也不收费。如果要面向公众运营，请先咨询专业律师。
 
-## 致谢与许可证
+## 🙏 致谢与许可证
 
 - [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents)：多智能体交易研究框架（[论文](https://arxiv.org/abs/2412.20138)）
 - [simonlin1212/TradingAgents-astock](https://github.com/simonlin1212/TradingAgents-astock)：A 股特化版本，本项目的直接基础
